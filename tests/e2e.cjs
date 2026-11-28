@@ -1,9 +1,11 @@
 // End-to-end play test with real pointer input on an iPhone-sized screen.
-// Title -> home -> kitten puzzle (drag + taps) -> big-cat fusion -> catalogue.
-// Screenshots land in downloads/buzz-puzzle-preview-*.png
+// Title -> home -> kitten puzzle (finger-lift drag, magnet snap, tap-rotate,
+// re-moving a placed piece, tap placement) -> completion -> fusion -> catalogue.
+// Screenshots land in downloads/buzz-puzzle-b2-*.png
 const { boot, close, OUT } = require('./harness.cjs');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const LIFT = 84; // keep in sync with src/main.js LIFT_PX
 
 function norm(cells) {
   const mx = Math.min(...cells.map((c) => c[0]));
@@ -72,46 +74,39 @@ async function placeByTap(page, id) {
   return after;
 }
 
-async function placeByDrag(page, id) {
+/** drag a tray piece and drop it `off` cells away from the exact spot:
+ *  the magnet must still land it on a valid slot. */
+async function placeByDrag(page, id, off = { x: 0, y: 0 }) {
   const card = await page.evaluate((pid) => window.__buzz.pieceScreenRect(pid), id);
+  await page.mouse.click(card.x + card.w / 2, card.y + card.h / 2);
+  await sleep(120);
+  await orientToSolution(page, id);
   await page.mouse.move(card.x + card.w / 2, card.y + card.h / 2);
   await page.mouse.down();
-  await sleep(80);
-  await page.mouse.move(card.x + card.w / 2, card.y - 60, { steps: 6 });
+  await sleep(60);
+  await page.mouse.move(card.x + card.w / 2, card.y - 40, { steps: 5 });
   const p = (await state(page)).pieces.find((q) => q.id === id);
   const grab = grabOf(p);
   const cell = await page.evaluate(([x, y]) => window.__buzz.cellScreenRect(x, y), [p.sol.x + grab.x, p.sol.y + grab.y]);
-  await page.mouse.move(cell.x + cell.w / 2, cell.y + cell.h / 2, { steps: 12 });
-  await sleep(120);
+  // the piece floats LIFT px above the finger, so the finger goes below the target
+  await page.mouse.move(cell.x + cell.w / 2 + off.x * cell.w, cell.y + cell.h / 2 + LIFT + off.y * cell.h, { steps: 12 });
+  await sleep(140);
+  const hover = await page.evaluate(() => window.__buzz.hover());
   await page.mouse.up();
-  await sleep(180);
+  await sleep(200);
   const after = (await state(page)).pieces.find((q) => q.id === id);
-  if (!after.at) throw new Error('piece did not land by drag: ' + id);
-  return after;
+  return { after, hover };
 }
 
-async function solveStage(page, { dragFirst = false, shotAfterFirst = false } = {}) {
+async function solveStage(page, { firstDrag = null } = {}) {
   const initial = await state(page);
   const ids = initial.pieces.map((p) => p.id);
   for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
-    if (dragFirst && i === 0) {
-      const card = await page.evaluate((pid) => window.__buzz.pieceScreenRect(pid), id);
-      await page.mouse.click(card.x + card.w / 2, card.y + card.h / 2);
-      await sleep(100);
-      await orientToSolution(page, id);
-      await placeByDrag(page, id);
-    } else {
-      await placeByTap(page, id);
-    }
-    if (shotAfterFirst && i === 0) {
-      await page.waitForTimeout(300);
-      await page.screenshot({ path: `${OUT}/buzz-puzzle-preview-4.png` });
-    }
+    if (i === 0 && firstDrag) await placeByDrag(page, id, firstDrag);
+    else await placeByTap(page, id);
   }
-  await page.waitForFunction('window.__buzz.model().done === true', { timeout: 8000 });
-  await page.waitForFunction("document.querySelector('.win-sheet') !== null", { timeout: 8000 });
-  await sleep(400);
+  await page.waitForFunction('window.__buzz.model().done === true', null, { timeout: 8000 });
 }
 
 (async () => {
@@ -119,55 +114,148 @@ async function solveStage(page, { dragFirst = false, shotAfterFirst = false } = 
   const { page, errors } = c;
   const report = [];
   try {
-    // ---- 1. title ----
+    // ---- 1. title -> home ----
     await page.evaluate(() => window.__buzz.skipOpening());
-    await sleep(500);
-    await page.screenshot({ path: `${OUT}/buzz-puzzle-preview-1.png` });
+    await sleep(400);
     await page.click('#btn-start');
-    await page.waitForTimeout(450);
+    await page.waitForTimeout(400);
     const homeOk = await page.locator('#chapter-list .stage-chip').count();
     report.push(`home stage chips: ${homeOk}`);
 
-    // ---- 2. first kitten puzzle, with a real drag and real taps ----
+    // ---- 2. kitten puzzle: the play grid ----
     await page.click('[data-stage="k01"]');
-    await page.waitForFunction('window.__buzz.screen() === "game"', { timeout: 6000 });
+    await page.waitForFunction('window.__buzz.screen() === "game"', null, { timeout: 6000 });
+    await sleep(600);
+    const layout = await page.evaluate(() => window.__buzz.layout());
+    report.push(`board cell=${Math.round(layout.cell)}px`);
+    await page.screenshot({ path: `${OUT}/buzz-puzzle-b2-play.png` });
+
+    // ---- 3. finger-lift drag + magnet snap ----
+    // put the first piece down, then drag a second one straight onto its cells:
+    // that spot is occupied, so only a magnet snap can land.
+    const ids = (await state(page)).pieces.map((p) => p.id);
+    await placeByTap(page, ids[0]);
+    const occupied = (await state(page)).pieces.find((p) => p.id === ids[0]);
+    const occCells = xform(occupied.cells, occupied.sol.rot, occupied.sol.flip).map(([x, y]) => [x + occupied.sol.x, y + occupied.sol.y]);
+    const occKey = new Set(occCells.map(([x, y]) => x + ',' + y));
+
+    const demoId = ids[1];
+    const card = await page.evaluate((pid) => window.__buzz.pieceScreenRect(pid), demoId);
+    await page.mouse.click(card.x + card.w / 2, card.y + card.h / 2);
+    await sleep(120);
+    await orientToSolution(page, demoId);
+    const demoPiece = (await state(page)).pieces.find((p) => p.id === demoId);
+    const demoShape = xform(demoPiece.cells, demoPiece.rot, demoPiece.flip);
+    const demoGrab = grabOf(demoPiece);
+    // anchor that overlaps the placed piece
+    let anchor = null;
+    for (const [cx, cy] of occCells) {
+      for (const [sx, sy] of demoShape) {
+        const ax = cx - sx, ay = cy - sy;
+        if (demoShape.every(([px, py]) => px + ax >= 0 && py + ay >= 0)) { anchor = { x: ax, y: ay }; break; }
+      }
+      if (anchor) break;
+    }
+    if (!anchor) throw new Error('could not build an overlapping drop target');
+    const target = await page.evaluate(([x, y]) => window.__buzz.cellScreenRect(x, y), [anchor.x + demoGrab.x, anchor.y + demoGrab.y]);
+    const cardStart = await page.evaluate((pid) => window.__buzz.pieceScreenRect(pid), demoId);
+    await page.mouse.move(cardStart.x + cardStart.w / 2, cardStart.y + cardStart.h / 2);
+    await page.mouse.down();
+    await sleep(60);
+    await page.mouse.move(cardStart.x + cardStart.w / 2, cardStart.y - 40, { steps: 5 });
+    await page.mouse.move(target.x + target.w * 0.5, target.y + target.h * 0.5 + LIFT, { steps: 12 });
+    await sleep(220);
+    const mid = await page.evaluate(() => ({ hand: window.__buzz.hand(), hover: window.__buzz.hover() }));
+    if (!mid.hand) throw new Error('finger-lift hand missing while dragging');
+    if (!mid.hover || !mid.hover.ok) throw new Error('magnet snapshot did not find a landing zone: ' + JSON.stringify(mid));
+    if (!mid.hover.magnet) throw new Error('landing zone was not a magnet snap: ' + JSON.stringify(mid.hover));
+    report.push(`drag: hand at (${mid.hand.x},${mid.hand.y}) floats above the finger / magnet snap to (${mid.hover.x},${mid.hover.y})`);
+    await page.screenshot({ path: `${OUT}/buzz-puzzle-b2-drag.png` });
+    await page.mouse.up();
+    await sleep(250);
+    const dropped = (await state(page)).pieces.find((p) => p.id === demoId);
+    if (!dropped.at) throw new Error('magnet drop failed to place the piece');
+    report.push(`magnet drop landed at (${dropped.at.x},${dropped.at.y})`);
+
+    // ---- 4. fresh board: tap a placed piece, it comes back to the hand ----
+    await page.evaluate(() => window.__buzz.start('k01'));
     await sleep(500);
-    await solveStage(page, { dragFirst: true, shotAfterFirst: true });
-    await page.screenshot({ path: `${OUT}/buzz-puzzle-preview-2.png` });
+    const ids2 = (await state(page)).pieces.map((p) => p.id);
+    const placeId = ids2[0];
+    await placeByTap(page, placeId);
+    const placedAt = (await state(page)).pieces.find((p) => p.id === placeId).at;
+    const placedCell = await page.evaluate(([x, y]) => window.__buzz.cellScreenRect(x, y), [placedAt.x, placedAt.y]);
+    await page.mouse.click(placedCell.x + placedCell.w / 2, placedCell.y + placedCell.h / 2);
+    await sleep(250);
+    const lifted = (await state(page)).pieces.find((p) => p.id === placeId);
+    const handNow = await page.evaluate(() => window.__buzz.hand());
+    if (lifted.at) throw new Error('tapping a placed piece did not lift it');
+    if (!handNow || !handNow.held) throw new Error('lifted piece is not held in hand');
+    report.push('tap placed piece -> lifted into hand OK');
+    await page.screenshot({ path: `${OUT}/buzz-puzzle-b2-held.png` });
+    // put it back by tapping its slot
+    const back = (await state(page)).pieces.find((p) => p.id === placeId);
+    const g2 = grabOf(back);
+    const slot = await page.evaluate(([x, y]) => window.__buzz.cellScreenRect(x, y), [back.sol.x + g2.x, back.sol.y + g2.y]);
+    await page.mouse.click(slot.x + slot.w / 2, slot.y + slot.h / 2, { force: true });
+    await sleep(250);
+    if (!(await state(page)).pieces.find((p) => p.id === placeId).at) throw new Error('tap placement back failed');
+    report.push('tap placement back OK');
+
+    // ---- 5. tap the selected tray piece again -> 90° rotation ----
+    const secondId = ids2[1];
+    const card2 = await page.evaluate((pid) => window.__buzz.pieceScreenRect(pid), secondId);
+    await page.mouse.click(card2.x + card2.w / 2, card2.y + card2.h / 2);
+    await sleep(120);
+    const rot0 = (await state(page)).pieces.find((p) => p.id === secondId).rot;
+    await page.mouse.click(card2.x + card2.w / 2, card2.y + card2.h / 2);
+    await sleep(150);
+    const rot1 = (await state(page)).pieces.find((p) => p.id === secondId).rot;
+    if (rot1 !== (rot0 + 1) % 4) throw new Error(`second tap did not rotate (${rot0} -> ${rot1})`);
+    report.push(`second tap rotates piece ${rot0} -> ${rot1} OK`);
+
+    // ---- 6. finish the stage; catch the block->cat transformation ----
+    await page.evaluate(() => {
+      const st = window.setTimeout;
+      window.setTimeout = (fn, ms, ...a) => st(fn, ms >= 900 && ms <= 1000 ? 4000 : ms, ...a);
+    });
+    await solveStage(page);
+    await page.waitForTimeout(260);
+    await page.screenshot({ path: `${OUT}/buzz-puzzle-b2-morph.png` });
+    await page.waitForTimeout(1800);
+    await page.screenshot({ path: `${OUT}/buzz-puzzle-b2-done.png` });
     const cleared = await page.evaluate(() => window.__buzz.state().progress.k01);
     if (!cleared || !cleared.done) throw new Error('k01 not recorded');
     report.push(`kitten cleared: moves=${cleared.bestMoves} stars=${cleared.stars}`);
-    const collected = await page.evaluate(() => window.__buzz.state().collected);
-    report.push(`collected after k01: ${collected.join(',')}`);
+    await page.waitForFunction("document.querySelector('.win-sheet') !== null", null, { timeout: 8000 });
+    await sleep(300);
 
-    // ---- 3. big-cat fusion (the first board the free tier can reach) ----
+    // ---- 7. fusion stage ----
     await page.click('#win-home');
     await page.waitForTimeout(400);
     await page.evaluate(() => window.__buzz.start('f01'));
-    await page.waitForFunction('window.__buzz.screen() === "game"', { timeout: 6000 });
+    await page.waitForFunction('window.__buzz.screen() === "game"', null, { timeout: 6000 });
     await sleep(500);
     await solveStage(page);
-    await page.screenshot({ path: `${OUT}/buzz-puzzle-preview-3.png` });
+    await page.waitForFunction("document.querySelector('.win-sheet') !== null", null, { timeout: 8000 });
     const f01 = await page.evaluate(() => window.__buzz.state().progress.f01);
     if (!f01 || !f01.done) throw new Error('f01 not recorded');
     report.push(`fusion cleared: moves=${f01.bestMoves} stars=${f01.stars}`);
 
-    // ---- 4. catalogue: 130 cats, filters, detail sheet ----
+    // ---- 8. catalogue ----
     await page.click('#win-home');
     await page.waitForTimeout(400);
     await page.evaluate(() => window.__buzz.go('catalog'));
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(900);
     const cards = await page.locator('#catalog-grid .cat-card').count();
     if (cards !== 130) throw new Error('catalogue cards ' + cards);
-    await page.screenshot({ path: `${OUT}/buzz-puzzle-catalog.png` });
     await page.locator('#catalog-grid .cat-card').first().click();
     await page.waitForTimeout(400);
-    const detail = await page.locator('.detail-info h3').count();
-    if (!detail) throw new Error('catalogue detail did not open');
+    if (!(await page.locator('.detail-info h3').count())) throw new Error('catalogue detail did not open');
     await page.click('#detail-close');
     report.push(`catalogue cards: ${cards}`);
 
-    // ---- 5. settings: language + text size ----
+    // ---- 9. settings ----
     await page.evaluate(() => window.__buzz.go('settings'));
     await page.waitForTimeout(300);
     await page.selectOption('#set-language', 'en');
@@ -177,21 +265,20 @@ async function solveStage(page, { dragFirst = false, shotAfterFirst = false } = 
     await page.selectOption('#set-language', 'ja');
     await page.waitForTimeout(200);
     await page.click('#set-text button:nth-child(3)');
-    const size = await page.evaluate(() => document.documentElement.dataset.size);
-    if (size !== 'xlarge') throw new Error('text size failed');
+    if ((await page.evaluate(() => document.documentElement.dataset.size)) !== 'xlarge') throw new Error('text size failed');
     await page.click('#set-text button:nth-child(1)');
-    report.push('language + text size OK');
+    const version = await page.locator('#set-version-text').textContent();
+    if (!version.includes('(2)')) throw new Error('build number not 2: ' + version);
+    report.push('language + text size OK, ' + version.trim());
 
-    // ---- 6. Premium purchase through the bridge (web preview) ----
+    // ---- 10. premium ----
     await page.evaluate(() => window.__buzz.go('pro'));
     await page.waitForTimeout(400);
     await page.click('#pro-buy');
     await page.waitForTimeout(600);
-    const pro = await page.evaluate(() => window.__buzz.state().pro);
-    if (!pro) throw new Error('premium purchase did not unlock');
+    if (!(await page.evaluate(() => window.__buzz.state().pro))) throw new Error('premium purchase did not unlock');
     report.push('premium unlock OK');
 
-    // ---- 7. no console errors ----
     if (errors.length) throw new Error('console errors: ' + errors.join(' | '));
 
     console.log('E2E PASS');
@@ -199,6 +286,8 @@ async function solveStage(page, { dragFirst = false, shotAfterFirst = false } = 
   } catch (error) {
     await page.screenshot({ path: `${OUT}/buzz-e2e-fail.png` }).catch(() => {});
     console.error('E2E FAIL:', error.message);
+    console.error(error.stack.split('\n').slice(0,4).join('\n'));
+    console.error('report so far:\n' + report.join('\n'));
     console.error('errors:', errors);
     process.exitCode = 1;
   } finally {

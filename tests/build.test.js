@@ -15,10 +15,10 @@ test('bundle id, product id and version agree everywhere', () => {
   assert.match(config, /bundleId: 'jp\.signlink\.BuzzPuzzle'/);
   assert.match(config, /pro: 'jp\.signlink\.BuzzPuzzle\.pro'/);
   assert.match(read('ios/App/App/AppDelegate.swift'), /jp\.signlink\.BuzzPuzzle\.pro/);
-  assert.equal((pbx.match(/CURRENT_PROJECT_VERSION = 1;/g) || []).length, 2);
+  assert.equal((pbx.match(/CURRENT_PROJECT_VERSION = 2;/g) || []).length, 2);
   assert.equal((pbx.match(/MARKETING_VERSION = 1\.0\.0;/g) || []).length, 2);
   assert.match(config, /version: '1\.0\.0'/);
-  assert.match(config, /build: 1/);
+  assert.match(config, /build: 2/);
 });
 
 test('the iOS display name is Japanese and the app is portrait', () => {

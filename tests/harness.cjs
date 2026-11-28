@@ -47,7 +47,7 @@ async function boot(opts = {}) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push('CONSOLE: ' + m.text()); });
   page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message));
   await page.goto(`http://127.0.0.1:${port}/${opts.file || 'index.html'}`);
-  await page.waitForFunction('window.__buzz && window.__buzz.version === 1', { timeout: 15000 });
+  await page.waitForFunction('window.__buzz && window.__buzz.version === 1', null, { timeout: 15000 });
   await page.waitForTimeout(300);
   return { browser, page, errors, srv, port };
 }

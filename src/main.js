@@ -13,10 +13,14 @@ import {
   dailyStage, markDaily, clearedCount, collectedCount, isCollected,
 } from './core/progress.js';
 import * as Game from './core/game.js';
-import { drawStage, drawPieceThumb, drawCatThumb, makeArtCache, stageLayout, screenToCell } from './render/board.js';
-import { paintCat } from './render/art.js';
+import { drawStage, drawPieceThumb, drawCatThumb, stageLayout, screenToCell } from './render/board.js';
+import { drawPixelCat } from './render/pixelcat.js';
 
 const $ = (id) => document.getElementById(id);
+
+/** How far above the thumb a dragged piece floats (CSS px). */
+const LIFT_PX = 84;
+const DRAG_START_PX = 7;
 const speciesMap = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
 
 let state = load();
@@ -269,19 +273,18 @@ function startStage(stage, opts = {}) {
   const model = Game.createGame(stageForPlay);
   const big = stageForPlay.kind === 'fusion';
   const look = lookOf(stageForPlay.species);
-  const dummy = stageLayout(stageForPlay, 390, 620, big);
-  const art = makeArtCache(stageForPlay, look, big, dummy, 60);
-
   game = {
     model,
     stage: stageForPlay,
     baseStage: stage,
     big,
     look,
-    art,
     layout: null,
     hint: null,
     hover: null,
+    hand: null,
+    grab: null,
+    drag: null,
     reveal: 0,
     revealing: false,
     sparkles: [],
@@ -426,8 +429,8 @@ function draw() {
     reveal: game.reveal,
     hint: game.hint,
     hover: game.hover,
+    hand: game.hand,
     sparkles: game.sparkles,
-    art: game.art,
   }, performance.now());
 }
 
@@ -459,149 +462,230 @@ function grabCenter(piece) {
   return { x: best[0], y: best[1] };
 }
 
-function hoverAt(cell, piece) {
-  if (!piece) {
-    game.hover = null;
-    return;
+/* ---- magnet snap ------------------------------------------------------ */
+/** The closest placement that actually fits, within ~1 cell of where the
+ *  finger is pointing. This is what kills the "1mm off" frustration. */
+function bestPlacement(piece, ix, iy) {
+  if (Game.fits(game.model, piece, ix, iy)) return { x: ix, y: iy, dist: 0, magnet: false };
+  let best = null;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const d = Math.hypot(dx, dy);
+      if (d > 1.45) continue;
+      const x = ix + dx, y = iy + dy;
+      if (!Game.fits(game.model, piece, x, y)) continue;
+      if (!best || d < best.dist) best = { x, y, dist: d, magnet: true };
+    }
   }
-  const grab = game.grab || grabCenter(piece);
-  const x = cell.x - grab.x;
-  const y = cell.y - grab.y;
-  const ok = Game.fits(game.model, piece, x, y);
-  game.hover = { cells: Game.shapeAt(piece, x, y), ok, x, y };
+  return best;
 }
 
-function tryPlace(cell) {
+function shapeNearBoard(shape, ax, ay) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [cx, cy] of shape) {
+    x0 = Math.min(x0, cx + ax); x1 = Math.max(x1, cx + ax);
+    y0 = Math.min(y0, cy + ay); y1 = Math.max(y1, cy + ay);
+  }
+  const s = game.stage;
+  return x1 >= -0.8 && x0 <= s.w + 0.8 && y1 >= -0.8 && y0 <= s.h + 0.8;
+}
+
+function pointerBoard(event, lifted) {
+  const rect = $('stage').getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top - lifted };
+}
+
+/** Recompute the hand + landing ghost from the pointer. */
+function updateHoverFromPointer(event, opts = {}) {
+  if (!game || !game.layout) return;
+  const piece = Game.pieceById(game.model, game.model.selectedId);
+  if (!piece) { game.hover = null; game.hand = null; return; }
+  const dragging = Boolean(game.drag && game.drag.moved);
+  const lifted = opts.lifted == null ? (dragging ? LIFT_PX : 0) : opts.lifted;
+  const pt = pointerBoard(event, lifted);
+  const cell = screenToCell(game.layout, pt.x, pt.y);
+  const grab = game.grab || grabCenter(piece);
+  const ix = cell.x - grab.x;
+  const iy = cell.y - grab.y;
+  const shape = Game.shapeOf(piece);
+
+  let hover = null;
+  const found = bestPlacement(piece, ix, iy);
+  if (found) {
+    hover = { cells: shape.map(([cx, cy]) => [cx + found.x, cy + found.y]), ok: true, x: found.x, y: found.y, magnet: found.magnet };
+  } else if (shapeNearBoard(shape, ix, iy)) {
+    hover = { cells: shape.map(([cx, cy]) => [cx + ix, cy + iy]), ok: false, x: ix, y: iy, magnet: false };
+  }
+
+  let hand = null;
+  if (dragging) {
+    // floating above the thumb so the finger never hides the piece
+    hand = { cells: shape, x: ix, y: iy, color: piece.color, held: false };
+  } else if (game.drag && game.drag.kind === 'board' && game.drag.from) {
+    // just picked up a placed piece: it floats where it was, waiting for a tap
+    hand = { cells: shape, x: game.drag.from.x, y: game.drag.from.y, color: piece.color, held: true };
+    hover = null;
+  }
+  game.hover = hover;
+  game.hand = hand;
+}
+
+function afterPlace() {
+  Audio.snap();
+  vibrate(8);
+  game.hover = null;
+  game.hand = null;
+  game.hint = null;
+  game.grab = null;
+  refreshTray();
+  updateStats();
+  if (game.model.done) finishStage();
+}
+
+/** Tap (not drag) on the board: place the held piece at the nearest fitting spot. */
+function tryPlaceAtCell(cell) {
   const piece = Game.pieceById(game.model, game.model.selectedId);
   if (!piece) {
     toast(t('tapTray'));
     return false;
   }
-  const grab = game.grab || grabCenter(piece);
-  const x = cell.x - grab.x;
-  const y = cell.y - grab.y;
-  if (Game.place(game.model, piece.id, x, y)) {
-    Audio.snap();
-    vibrate(8);
-    game.hover = null;
-    game.hint = null;
-    refreshTray();
-    updateStats();
-    if (game.model.done) finishStage();
-    return true;
+  const grab = grabCenter(piece);
+  const found = bestPlacement(piece, cell.x - grab.x, cell.y - grab.y);
+  if (!found) {
+    Audio.error();
+    game.shake = 1;
+    vibrate(4);
+    return false;
   }
-  Audio.error();
-  game.shake = 1;
-  return false;
+  if (!Game.place(game.model, piece.id, found.x, found.y)) {
+    Audio.error();
+    game.shake = 1;
+    return false;
+  }
+  afterPlace();
+  return true;
 }
 
 function onStagePointerDown(event) {
   if (!game || game.paused || game.finished) return;
+  if (event.button != null && event.button > 0) return;
   Audio.unlock();
   const cell = cellAtEvent(event);
-  if (game.model.selectedId) {
-    // a selected tray piece takes priority: place it, never lift another
-    tryPlace(cell);
+  const selected = Game.pieceById(game.model, game.model.selectedId);
+  if (selected && !selected.at) {
+    // a held piece takes priority: tap where it should go
+    tryPlaceAtCell(cell);
     return;
   }
   const placed = placedPieceAt(cell);
   if (placed) {
-    // pick a placed piece back up and keep dragging
-    const grab = { x: cell.x - placed.at.x, y: cell.y - placed.at.y };
+    const from = { x: placed.at.x, y: placed.at.y, rot: placed.rot, flip: placed.flip };
+    let grab = { x: cell.x - from.x, y: cell.y - from.y };
+    const shape = Game.shapeOf(placed);
+    if (!shape.some(([sx, sy]) => sx === grab.x && sy === grab.y)) grab = grabCenter(placed);
     Game.lift(game.model, placed.id);
     game.model.selectedId = placed.id;
     game.grab = grab;
-    game.drag = { pointerId: event.pointerId, moved: false, fromBoard: true };
+    game.drag = { kind: 'board', pieceId: placed.id, pointerId: event.pointerId, sx: event.clientX, sy: event.clientY, moved: false, from };
+    Audio.pop();
     refreshTray();
-    hoverAt(cell, placed);
-    $('stage').setPointerCapture?.(event.pointerId);
     updateStats();
+    updateHoverFromPointer(event);
+    $('stage').setPointerCapture?.(event.pointerId);
     return;
   }
   toast(t('tapTray'));
-}
-
-function onStagePointerMove(event) {
-  if (!game || game.paused) return;
-  const cell = cellAtEvent(event);
-  const selected = Game.pieceById(game.model, game.model.selectedId);
-  if (selected) {
-    if (game.drag) game.drag.moved = true;
-    hoverAt(cell, selected);
-  }
-}
-
-function onStagePointerUp(event) {
-  if (!game || !game.drag) return;
-  if (!game.drag.fromBoard) return; // a tray drag is finished by the document handler
-  const drag = game.drag;
-  game.drag = null;
-  const cell = cellAtEvent(event);
-  if (drag.moved) {
-    const piece = Game.pieceById(game.model, game.model.selectedId);
-    if (piece) {
-      const grab = game.grab || grabCenter(piece);
-      Game.place(game.model, piece.id, cell.x - grab.x, cell.y - grab.y);
-    }
-  }
-  const piece = Game.pieceById(game.model, game.model.selectedId);
-  if (piece && !piece.at) {
-    const grab = game.grab || grabCenter(piece);
-    if (Game.place(game.model, piece.id, cell.x - grab.x, cell.y - grab.y)) {
-      Audio.snap();
-      vibrate(8);
-      game.hover = null;
-      if (game.model.done) finishStage();
-    }
-  }
-  game.grab = null;
-  refreshTray();
-  updateStats();
 }
 
 function onTrayPointer(event, pieceId) {
   if (!game || game.paused || game.finished) return;
   event.preventDefault();
   Audio.unlock();
-  Audio.pop();
   const piece = Game.pieceById(game.model, pieceId);
   if (!piece || piece.at) return;
+  const wasSelected = game.model.selectedId === pieceId;
   game.model.selectedId = pieceId;
   game.grab = grabCenter(piece);
-  game.drag = { pointerId: event.pointerId, moved: false, fromTray: true };
+  game.drag = { kind: 'tray', pieceId, pointerId: event.pointerId, sx: event.clientX, sy: event.clientY, moved: false, wasSelected };
+  game.hover = null;
+  game.hand = null;
   refreshTray();
   Audio.ui();
 }
 
 function onDocumentPointerMove(event) {
-  if (!game || !game.drag || game.paused) return;
-  game.drag.moved = true;
-  const canvas = $('stage');
-  const rect = canvas.getBoundingClientRect();
-  if (event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) {
-    hoverAt(screenToCell(game.layout, event.clientX - rect.left, event.clientY - rect.top), Game.pieceById(game.model, game.model.selectedId));
-  } else {
-    game.hover = null;
+  if (!game || game.paused || game.finished) return;
+  if (!game.drag) {
+    // desktop hover preview while a piece is held
+    if (game.model.selectedId && event.pointerType === 'mouse') updateHoverFromPointer(event, { lifted: 0 });
+    return;
   }
+  const drag = game.drag;
+  if (!drag.moved) {
+    const dist = Math.hypot(event.clientX - drag.sx, event.clientY - drag.sy);
+    if (dist < DRAG_START_PX) return;
+    drag.moved = true;
+  }
+  updateHoverFromPointer(event);
 }
 
 function onDocumentPointerUp(event) {
-  if (!game || !game.drag || !game.drag.fromTray) return;
+  if (!game || !game.drag) return;
   const drag = game.drag;
-  game.drag = null;
+  const piece = Game.pieceById(game.model, drag.pieceId);
+
   if (!drag.moved) {
+    // a tap, not a drag
+    if (drag.kind === 'tray' && piece && !piece.at) {
+      if (drag.wasSelected) {
+        Game.rotate(game.model, 1);
+        game.grab = grabCenter(piece);
+        Audio.pop();
+        vibrate(6);
+      } else {
+        Audio.ui();
+      }
+    } else if (drag.kind === 'board' && piece) {
+      // the piece stays in hand, ready to be tapped into a new spot
+      game.drag = null;
+      updateStats();
+      refreshTray();
+      return;
+    }
+    game.drag = null;
+    game.hand = null;
+    game.hover = null;
     game.grab = null;
-    hoverAt(null, null);
+    refreshTray();
+    updateStats();
     return;
   }
-  const canvas = $('stage');
-  const rect = canvas.getBoundingClientRect();
-  if (event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) {
-    const cell = screenToCell(game.layout, event.clientX - rect.left, event.clientY - rect.top);
-    tryPlace(cell);
+
+  // a real drag: drop it on the snapped landing zone
+  updateHoverFromPointer(event, { lifted: LIFT_PX });
+  const hover = game.hover;
+  game.drag = null;
+  if (piece && !piece.at && hover && hover.ok && Game.place(game.model, piece.id, hover.x, hover.y)) {
+    afterPlace();
+    return;
   }
-  game.grab = null;
-  game.hover = null;
+  // failed drop: a board piece goes home, a tray piece stays in hand
+  if (drag.kind === 'board' && drag.from && piece) {
+    piece.rot = drag.from.rot;
+    piece.flip = drag.from.flip;
+    Game.place(game.model, piece.id, drag.from.x, drag.from.y);
+    game.hand = null;
+    game.hover = null;
+    game.grab = null;
+  } else {
+    const shape = piece ? Game.shapeOf(piece) : [];
+    game.hand = piece ? { cells: shape, x: hover ? hover.x : 0, y: hover ? hover.y : 0, color: piece.color, held: true } : null;
+    game.hover = null;
+  }
+  Audio.error();
+  game.shake = 1;
+  vibrate(4);
   refreshTray();
   updateStats();
 }
@@ -684,12 +768,12 @@ function showWin(stars, record, newly) {
   const ys = box.map((c) => c[1]);
   const x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs), y1 = Math.max(...ys);
   const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-  const cell = Math.min((560 - 40) / (bw + 4), (440 - 40) / (bh + 3.4));
+  const cell = Math.min((560 - 40) / (bw + 0.7), (440 - 40) / (bh + 0.7));
   ctx.clearRect(0, 0, 560, 440);
   ctx.save();
-  ctx.translate(20 + (560 - 40 - bw * cell) / 2 + 1.4 * cell, 20 + (440 - 40 - bh * cell) / 2 + 1.8 * cell);
+  ctx.translate((560 - bw * cell) / 2 - x0 * cell, (440 - bh * cell) / 2 - y0 * cell);
   ctx.scale(cell, cell);
-  paintCat(ctx, { cells: stage.cells, look: lookOf(stage.species), big: stage.kind === 'fusion', tailSide: stage.tail, seed: stage.id, bodyAlpha: 1 });
+  drawPixelCat(ctx, { cells: stage.cells, look: lookOf(stage.species), big: stage.kind === 'fusion', seed: stage.id, progress: 1 });
   ctx.restore();
   backdrop.querySelector('#win-home').onclick = () => { closeSheet(); goHome(); };
   backdrop.querySelector('#win-next').onclick = () => {
@@ -1058,11 +1142,9 @@ function bind() {
   });
   const stage = $('stage');
   stage.addEventListener('pointerdown', onStagePointerDown);
-  stage.addEventListener('pointermove', onStagePointerMove);
-  stage.addEventListener('pointerup', onStagePointerUp);
-  stage.addEventListener('pointercancel', onStagePointerUp);
   document.addEventListener('pointermove', onDocumentPointerMove);
   document.addEventListener('pointerup', onDocumentPointerUp);
+  document.addEventListener('pointercancel', onDocumentPointerUp);
   window.addEventListener('resize', () => {
     if (screen === 'game') { resizeStage(); lastFrame = performance.now(); }
   });
@@ -1082,9 +1164,9 @@ function onTool(act) {
     toast(t('tapTray'));
     return;
   }
-  if (act === 'rot-l') { Game.rotate(model, -1); Audio.pop(); }
-  if (act === 'rot-r') { Game.rotate(model, 1); Audio.pop(); }
-  if (act === 'flip') { Game.flip(model); Audio.pop(); }
+  if (act === 'rot-l') { Game.rotate(model, -1); if (selected) game.grab = grabCenter(selected); Audio.pop(); }
+  if (act === 'rot-r') { Game.rotate(model, 1); if (selected) game.grab = grabCenter(selected); Audio.pop(); }
+  if (act === 'flip') { Game.flip(model); if (selected) game.grab = grabCenter(selected); Audio.pop(); }
   if (act === 'hint') {
     const hint = Game.hintCells(model);
     if (hint) {
@@ -1213,8 +1295,7 @@ async function boot() {
       const cell = { x, y };
       const selected = Game.pieceById(game.model, game.model.selectedId);
       if (!selected) return false;
-      const grab = grabCenter(selected);
-      return tryPlace({ x: cell.x + grab.x, y: cell.y + grab.y });
+      return tryPlaceAtCell(cell);
     },
     pieceScreenRect: (id) => {
       const card = $('tray').querySelector(`[data-piece="${id}"]`);
@@ -1231,6 +1312,8 @@ async function boot() {
     select: (id) => { if (game) { game.model.selectedId = id; refreshTray(); } },
     drag: () => (game ? game.drag : null),
     hover: () => (game ? game.hover : null),
+    hand: () => (game ? game.hand : null),
+    reveal: () => (game ? { reveal: game.reveal, revealing: game.revealing, screen } : null),
     rotate: (dir) => { if (game) { Game.rotate(game.model, dir); refreshTray(); } },
     flip: () => { if (game) { Game.flip(game.model); refreshTray(); } },
     finishSheet: () => document.querySelector('.win-sheet') != null,
