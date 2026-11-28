@@ -422,7 +422,7 @@ function draw() {
   const H = canvas.height / ratio;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, W, H);
-  const layout = stageLayout(game.stage, W, H, game.big);
+  const layout = stageLayout(game.stage, W, H, game.big, ratio);
   game.layout = layout;
   if (game.shake > 0) {
     const s = game.shake * 6;
@@ -431,6 +431,7 @@ function draw() {
   drawStage(ctx, W, H, game.stage, game.look, {
     pieces: game.model.pieces,
     big: game.big,
+    dpr: ratio,
     reveal: game.reveal,
     hint: game.hint,
     hover: game.hover,
@@ -773,7 +774,8 @@ function showWin(stars, record, newly) {
   const ys = box.map((c) => c[1]);
   const x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs), y1 = Math.max(...ys);
   const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-  const cell = Math.min((560 - 40) / (bw + 0.7), (440 - 40) / (bh + 0.7));
+  const fit = Math.min((560 - 40) / (bw + 0.7), (440 - 40) / (bh + 0.7));
+  const cell = Math.max(4, Math.floor(fit / 4) * 4);
   ctx.clearRect(0, 0, 560, 440);
   ctx.save();
   ctx.translate((560 - bw * cell) / 2 - x0 * cell, (440 - bh * cell) / 2 - y0 * cell);

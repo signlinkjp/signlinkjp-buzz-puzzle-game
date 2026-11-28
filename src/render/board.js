@@ -1,29 +1,42 @@
 /**
  * Board renderer. Everything is drawn in board units and scaled by `cell`,
- * so the same code draws an 8x10 kitten and a 12x13 lion board.
+ * so the same code draws a 9x10 kitten and a 13x11 lion board.
  *
- * Play view: the puzzle grid is the star — every playable cell is a crisp,
- * slightly recessed socket with a thick outer contour, and the cat is only a
- * faint watermark inside the cells. On completion the sockets and blocks melt
- * away and the painted cat takes over.
+ * Two grids live here:
+ *   - the logical grid (one cell per puzzle square) — hit testing, pieces,
+ *     magnet snaps and the tray all use it, unchanged;
+ *   - the 4x4 sub-pixel grid inside every cell — pieces are painted as fine
+ *     pixel tiles and the cat silhouette is shaped at that resolution, so the
+ *     play grid stays as easy to use as before while the picture is a real
+ *     dot-art cat.
  */
 import { lighten, darken, mix, alpha, bboxOf } from './art.js';
-import { drawPixelCat, drawFaceHint, makeFurFn } from './pixelcat.js';
+import {
+  drawPixelCat, drawFaceHint, makeSubFur, shapeOf, drawShapeFill,
+  drawShapeOutline, SUB,
+} from './pixelcat.js';
 import { CAT_ART } from '../../data/stages.js';
 
 export const BLOCK_COLORS = ['#FFC22E', '#FF8CA8', '#4FC3F7', '#9B7BF5', '#6FD86F', '#FF9E4A'];
 
-const SOCKET_INSET = 0.018;
+const SOCKET_INSET = 0.020;
 
 /* ---------------------------------------------------------------- layout */
-export function stageLayout(stage, W, H, big) {
-  const pad = big ? 0.5 : 0.55;
+/**
+ * The board is meant to feel big and wide: a 9x10 stage no longer stops at a
+ * 33px cell.  The cell is snapped so one sub-pixel is a whole number of
+ * device pixels, which keeps the 4x4 dot texture crisp on Retina screens.
+ */
+export function stageLayout(stage, W, H, big, dpr = 1) {
+  const pad = 0.34;
   const uw = stage.w + pad * 2;
   const uh = stage.h + pad * 2;
-  const cap = big ? 32 : 33;
-  const cell = Math.max(11, Math.min(cap, (W - 12) / uw, (H - 12) / uh));
-  const originX = (W - stage.w * cell) / 2;
-  const originY = (H - stage.h * cell) / 2;
+  const cap = big ? 40 : 44;
+  const fit = Math.min(cap, (W - 4) / uw, (H - 4) / uh);
+  const unit = Math.max(1, Math.floor((fit * dpr) / SUB));
+  const cell = Math.max(9, (unit * SUB) / dpr);
+  const originX = Math.round((W - stage.w * cell) / 2);
+  const originY = Math.round((H - stage.h * cell) / 2);
   return { cell, originX, originY, uw, uh, W, H, pad };
 }
 
@@ -134,97 +147,102 @@ function cellsPathOf(cells, inset = 0, radius = 0.16) {
   return p;
 }
 
-/** Only the outer contour of the polyomino (no inner cell seams). */
-function boundaryPathOf(cells, radius = 0.22) {
-  const set = new Set(cells.map(([x, y]) => x + ',' + y));
-  const p = new Path2D();
-  const r = radius;
-  for (const [x, y] of cells) {
-    const L = set.has(x - 1 + ',' + y), R = set.has(x + 1 + ',' + y);
-    const U = set.has(x + ',' + (y - 1)), D = set.has(x + ',' + (y + 1));
-    const rtl = !L && !U ? r : 0, rtr = !R && !U ? r : 0;
-    const rbr = !R && !D ? r : 0, rbl = !L && !D ? r : 0;
-    if (!U) { p.moveTo(x + rtl, y); p.lineTo(x + 1 - rtr, y); if (rtr) p.arcTo(x + 1, y, x + 1, y + rtr, rtr); }
-    if (!R) { p.moveTo(x + 1, y + rtr); p.lineTo(x + 1, y + 1 - rbr); if (rbr) p.arcTo(x + 1, y + 1, x + 1 - rbr, y + 1, rbr); }
-    if (!D) { p.moveTo(x + 1 - rbr, y + 1); p.lineTo(x + rbl, y + 1); if (rbl) p.arcTo(x, y + 1, x, y + 1 - rbl, rbl); }
-    if (!L) { p.moveTo(x, y + 1 - rbl); p.lineTo(x, y + rtl); if (rtl) p.arcTo(x, y, x + rtl, y, rtl); }
-  }
-  return p;
-}
-
 /* --------------------------------------------------------------- board */
 function drawPlate(ctx, stage, a) {
   if (a <= 0.01) return;
-  const pad = 0.4;
+  const pad = 0.30;
   const x = -pad, y = -pad;
   const w = stage.w + pad * 2, h = stage.h + pad * 2;
   ctx.save();
   ctx.globalAlpha = a;
   // soft drop shadow (no blur: we are inside the cell transform)
-  ctx.fillStyle = 'rgba(122,82,44,0.16)';
+  ctx.fillStyle = 'rgba(122,82,44,0.15)';
   ctx.beginPath();
-  ctx.roundRect(x - 0.06, y + 0.12, w + 0.12, h + 0.12, 0.52);
+  ctx.roundRect(x - 0.05, y + 0.10, w + 0.10, h + 0.10, 0.46);
   ctx.fill();
   // plate face
   const g = ctx.createLinearGradient(0, y, 0, y + h);
-  g.addColorStop(0, '#FFFFFF');
-  g.addColorStop(1, '#FFF3E0');
+  g.addColorStop(0, '#FFFBF2');
+  g.addColorStop(1, '#FFE9CC');
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 0.48);
+  ctx.roundRect(x, y, w, h, 0.44);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(214,175,124,0.75)';
+  ctx.strokeStyle = 'rgba(206,163,112,0.80)';
   ctx.lineWidth = 0.05;
   ctx.stroke();
   // top highlight
   ctx.strokeStyle = 'rgba(255,255,255,0.85)';
   ctx.lineWidth = 0.035;
   ctx.beginPath();
-  ctx.roundRect(x + 0.07, y + 0.07, w - 0.14, h - 0.14, 0.42);
+  ctx.roundRect(x + 0.06, y + 0.06, w - 0.12, h - 0.12, 0.40);
   ctx.stroke();
   ctx.restore();
 }
 
-function drawSockets(ctx, cells, look, seed, a) {
+/**
+ * Recessed sockets + the faint 4x4 grid inside each one, then the pastel cat
+ * silhouette (shaped at sub-pixel resolution) that tells you what you build.
+ */
+function drawSockets(ctx, stage, look, seed, a) {
   if (a <= 0.01) return;
-  const fur = makeFurFn(cells, look, seed);
+  const shape = shapeOf(stage.cells);
+  const { pal, code } = makeSubFur(stage.cells, look, seed, stage.deco);
+  const pastel = pal.map((c) => mix(c, '#FFF4E4', 0.38));
+  const cells = stage.cells;
+
   ctx.save();
   ctx.globalAlpha = a;
+  // the slot itself is cut to the cat's sub-pixel silhouette, so the board
+  // reads as one cat instead of a pile of squares
+  const clip = new Path2D();
+  for (let sy = 0; sy < shape.H; sy++) {
+    for (let sx = 0; sx < shape.W; sx++) {
+      if (!shape.at(sx, sy)) continue;
+      clip.rect((sx / SUB) + (shape.box.x0), (sy / SUB) + (shape.box.y0), (1 / SUB) + 0.002, (1 / SUB) + 0.002);
+    }
+  }
+  ctx.clip(clip);
   for (const [x, y] of cells) {
     const x0 = x + SOCKET_INSET, y0 = y + SOCKET_INSET, size = 1 - SOCKET_INSET * 2;
-    // pastel fur colour so the finished cat is legible before it exists
-    ctx.fillStyle = mix(fur(x, y), '#FFFFFF', 0.52);
+    // a pale recessed slot; the cat's own colour goes on top of it
+    ctx.fillStyle = 'rgba(255,253,248,0.9)';
     ctx.beginPath();
-    ctx.roundRect(x0, y0, size, size, 0.14);
+    ctx.roundRect(x0, y0, size, size, 0.12);
     ctx.fill();
-    // recess: shaded top, lit bottom
     const g = ctx.createLinearGradient(0, y0, 0, y0 + size);
-    g.addColorStop(0, 'rgba(110,70,40,0.20)');
-    g.addColorStop(0.22, 'rgba(110,70,40,0.01)');
-    g.addColorStop(1, 'rgba(255,255,255,0.22)');
+    g.addColorStop(0, 'rgba(110,70,40,0.13)');
+    g.addColorStop(0.22, 'rgba(110,70,40,0.0)');
+    g.addColorStop(1, 'rgba(255,255,255,0.20)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.roundRect(x0, y0, size, size, 0.14);
+    ctx.roundRect(x0, y0, size, size, 0.12);
     ctx.fill();
-    // crisp inner bevel
-    ctx.strokeStyle = 'rgba(120,80,45,0.22)';
-    ctx.lineWidth = 0.03;
-    ctx.beginPath();
-    ctx.moveTo(x0 + 0.13, y0 + 0.02);
-    ctx.lineTo(x0 + size - 0.13, y0 + 0.02);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-    ctx.beginPath();
-    ctx.moveTo(x0 + 0.13, y0 + size - 0.02);
-    ctx.lineTo(x0 + size - 0.13, y0 + size - 0.02);
-    ctx.stroke();
-    // rim
-    ctx.strokeStyle = 'rgba(160,115,65,0.26)';
-    ctx.lineWidth = 0.018;
-    ctx.beginPath();
-    ctx.roundRect(x0, y0, size, size, 0.14);
-    ctx.stroke();
   }
+  // the cat itself, in pale fur, shaped at 4x sub-pixel resolution; a one-dot
+  // bevel (light on top, shade at the bottom) keeps it feeling recessed
+  drawShapeFill(ctx, shape, (u, v, sx, sy) => {
+    const ci = code(u, v) >> 3;
+    let d = 0;
+    if (!shape.at(sx, sy - 1)) d += 1;
+    if (!shape.at(sx, sy + 1)) d -= 1;
+    return pastel[ci * 8 + Math.max(0, Math.min(4, 2 + d))];
+  }, 1);
+
+  // faint 4x4 dot grid inside every socket: the "1 cell = 4x4 pixels" cue
+  ctx.strokeStyle = 'rgba(150,110,65,0.17)';
+  ctx.lineWidth = 0.012;
+  ctx.beginPath();
+  for (const [x, y] of cells) {
+    for (let i = 1; i < SUB; i++) {
+      const t = i / SUB;
+      ctx.moveTo(x + t, y + 0.04);
+      ctx.lineTo(x + t, y + 0.96);
+      ctx.moveTo(x + 0.04, y + t);
+      ctx.lineTo(x + 0.96, y + t);
+    }
+  }
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -234,8 +252,8 @@ function drawSeams(ctx, cells, a) {
   const set = new Set(cells.map(([x, y]) => x + ',' + y));
   ctx.save();
   ctx.globalAlpha = a;
-  ctx.strokeStyle = 'rgba(150,105,60,0.30)';
-  ctx.lineWidth = 0.030;
+  ctx.strokeStyle = 'rgba(140,94,52,0.46)';
+  ctx.lineWidth = 0.042;
   ctx.beginPath();
   for (const [x, y] of cells) {
     if (set.has(x + 1 + ',' + y)) { ctx.moveTo(x + 1, y + SOCKET_INSET); ctx.lineTo(x + 1, y + 1 - SOCKET_INSET); }
@@ -245,57 +263,60 @@ function drawSeams(ctx, cells, a) {
   ctx.restore();
 }
 
-/** Thick silhouette outline — this is what tells you where the board is. */
-function drawOutline(ctx, cells, a) {
+/** Thick pixel silhouette outline — this is what tells you where the cat is. */
+function drawBoardOutline(ctx, stage, a) {
   if (a <= 0.01) return;
-  const path = boundaryPathOf(cells, 0.22);
-  ctx.save();
-  ctx.globalAlpha = a;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-  ctx.lineWidth = 0.13;
-  ctx.stroke(path);
-  ctx.strokeStyle = '#A96F35';
-  ctx.lineWidth = 0.06;
-  ctx.stroke(path);
-  ctx.strokeStyle = 'rgba(255,236,196,0.55)';
-  ctx.lineWidth = 0.03;
-  ctx.stroke(path);
-  ctx.restore();
+  const shape = shapeOf(stage.cells);
+  drawShapeOutline(ctx, shape, { alpha: a, rim: 1, haloAlpha: 0.40 });
 }
 
 /* --------------------------------------------------------------- pieces */
-function drawBlock(ctx, x, y, color) {
-  const inset = 0.03;
-  const cx = x + inset, cy = y + inset, cw = 1 - inset * 2;
-  const g = ctx.createLinearGradient(0, cy, 0, cy + cw);
-  g.addColorStop(0, lighten(color, 0.27));
-  g.addColorStop(0.46, color);
-  g.addColorStop(1, darken(color, 0.22));
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.roundRect(cx, cy, cw, cw, 0.14);
-  ctx.fill();
+/**
+ * One logical cell rendered as 4x4 fine dots: a soft top-to-bottom gradient,
+ * a highlight row, a lifted left edge and a hairline joint between the dots.
+ * Cached per colour so a frame only blits.
+ */
+const tileCache = new Map();
+function blockTexture(color) {
+  const hit = tileCache.get(color);
+  if (hit) return hit;
+  const N = 64;
+  const u = N / SUB;
+  const cv = document.createElement('canvas');
+  cv.width = N; cv.height = N;
+  const g = cv.getContext('2d');
+  // base + joint colour
+  g.fillStyle = mix(color, '#4A2A18', 0.30);
+  g.fillRect(0, 0, N, N);
+  for (let sy = 0; sy < SUB; sy++) {
+    for (let sx = 0; sx < SUB; sx++) {
+      const edge = (sx + sy) / (SUB * 2 - 2);         // 0 top-left .. 1 bottom-right
+      let t = 0.20 - edge * 0.52;
+      if (sy === 0) t += 0.20;
+      if (sx === 0) t += 0.10;
+      if (sy === SUB - 1) t -= 0.10;
+      t += (((sx * 7 + sy * 13) % 5) - 2) * 0.012;
+      g.fillStyle = t >= 0 ? mix(color, '#FFFDF6', t) : mix(color, '#3A2010', -t);
+      const gap = 1.3;
+      g.fillRect(Math.round(sx * u + gap), Math.round(sy * u + gap), Math.round(u - gap * 2), Math.round(u - gap * 2));
+    }
+  }
+  if (tileCache.size > 40) tileCache.delete(tileCache.keys().next().value);
+  tileCache.set(color, cv);
+  return cv;
+}
 
-  // glossy top edge
-  ctx.fillStyle = 'rgba(255,255,255,0.46)';
+function drawBlock(ctx, x, y, color) {
+  const inset = 0.028;
+  const tex = blockTexture(color);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(tex, x + inset, y + inset, 1 - inset * 2, 1 - inset * 2);
+  ctx.imageSmoothingEnabled = true;
+  // thin rim keeps each logical cell readable while the dots stay fine
+  ctx.strokeStyle = 'rgba(80,45,30,0.18)';
+  ctx.lineWidth = 0.016;
   ctx.beginPath();
-  ctx.roundRect(cx + 0.11, cy + 0.09, cw - 0.22, 0.15, 0.07);
-  ctx.fill();
-  // bottom shade that seats the tile
-  const sg = ctx.createLinearGradient(0, cy + cw * 0.6, 0, cy + cw);
-  sg.addColorStop(0, 'rgba(60,30,20,0)');
-  sg.addColorStop(1, 'rgba(60,30,20,0.22)');
-  ctx.fillStyle = sg;
-  ctx.beginPath();
-  ctx.roundRect(cx, cy + cw * 0.56, cw, cw * 0.44, 0.1);
-  ctx.fill();
-  // seam between two blocks of the same piece
-  ctx.strokeStyle = 'rgba(80,45,30,0.26)';
-  ctx.lineWidth = 0.024;
-  ctx.beginPath();
-  ctx.roundRect(cx, cy, cw, cw, 0.14);
+  ctx.roundRect(x + inset, y + inset, 1 - inset * 2, 1 - inset * 2, 0.05);
   ctx.stroke();
 }
 
@@ -325,10 +346,10 @@ function drawPiece(ctx, cells, color, opts = {}) {
   // piece rim: dark seam outside, white bevel just inside
   ctx.strokeStyle = alpha(darken(color, 0.5), 0.5);
   ctx.lineWidth = 0.055;
-  ctx.stroke(cellsPathOf(cells, 0.015, 0.14));
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-  ctx.lineWidth = 0.03;
-  ctx.stroke(cellsPathOf(cells, 0.075, 0.11));
+  ctx.stroke(cellsPathOf(cells, 0.012, 0.10));
+  ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+  ctx.lineWidth = 0.026;
+  ctx.stroke(cellsPathOf(cells, 0.062, 0.08));
   ctx.restore();
 }
 
@@ -380,11 +401,6 @@ function drawGhost(ctx, cells, ok, t, magnet) {
   ctx.restore();
 }
 
-function drawStageFaceHint(ctx, stage, look, a) {
-  if (a <= 0.01) return;
-  drawFaceHint(ctx, stage.cells, stage.deco, look, a);
-}
-
 function drawGlow(ctx, head, t, color) {
   const g = ctx.createRadialGradient(head.cx, head.cy, head.r * 0.4, head.cx, head.cy, head.r * 2.6);
   g.addColorStop(0, alpha(color, 0.25));
@@ -393,19 +409,73 @@ function drawGlow(ctx, head, t, color) {
   ctx.fillRect(head.cx - head.r * 3, head.cy - head.r * 3, head.r * 6, head.r * 6);
 }
 
+/* ---------------------------------------------------------- art layers */
+/**
+ * The plate, sockets and silhouette never change during a stage, so they are
+ * painted once into an offscreen canvas at exactly device resolution and
+ * blitted every frame.  Keeps 60fps even with 1400 sub-pixels on screen.
+ */
+const boardLayerCache = new Map();
+function boardLayer(stage, look, seed, cellPx, big) {
+  const key = `${stage.id}|${stage.species}|${look.pattern}|${look.pal?.[0]}|${cellPx}`;
+  const hit = boardLayerCache.get(key);
+  if (hit) return hit;
+  const pad = 0.46;
+  const w = Math.ceil((stage.w + pad * 2) * cellPx);
+  const h = Math.ceil((stage.h + pad * 2) * cellPx);
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  g.setTransform(cellPx, 0, 0, cellPx, pad * cellPx, pad * cellPx);
+  drawPlate(g, stage, 1);
+  drawSockets(g, stage, look, seed, 1);
+  drawFaceHint(g, stage.cells, stage.deco, look, 0.15);
+  drawSeams(g, stage.cells, 1);
+  drawBoardOutline(g, stage, 1);
+  const layer = { canvas: cv, pad };
+  if (boardLayerCache.size > 6) boardLayerCache.delete(boardLayerCache.keys().next().value);
+  boardLayerCache.set(key, layer);
+  return layer;
+}
+
+/** The finished cat, cached at device resolution for the settled state. */
+const catLayerCache = new Map();
+function catLayer(stage, look, seed, cellPx, big) {
+  const key = `${stage.id}|${stage.species}|${look.pattern}|${look.pal?.[0]}|${cellPx}|${big ? 1 : 0}`;
+  const hit = catLayerCache.get(key);
+  if (hit) return hit;
+  const pad = 0.5;
+  const w = Math.ceil((stage.w + pad * 2) * cellPx);
+  const h = Math.ceil((stage.h + pad * 2) * cellPx);
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  g.setTransform(cellPx, 0, 0, cellPx, pad * cellPx, pad * cellPx);
+  drawPixelCat(g, {
+    cells: stage.cells, deco: stage.deco, look, seed, big,
+    progress: 1, alpha: 1, face: true, outline: true,
+  });
+  const layer = { canvas: cv, pad };
+  if (catLayerCache.size > 8) catLayerCache.delete(catLayerCache.keys().next().value);
+  catLayerCache.set(key, layer);
+  return layer;
+}
+
 /* ---------------------------------------------------------------- stage */
 /**
  * state = {
  *   pieces: [{id, cells, color, rot, flip, at}],
  *   selectedId, hint:{cells,until}, hover:{cells,ok,x,y,magnet},
- *   hand:{cells,x,y}, reveal: 0..1, big, paused:boolean, art:{canvas,uw,uh,left,top}
+ *   hand:{cells,x,y}, reveal: 0..1, big, paused, dpr
  * }
  */
 export function drawStage(ctx, W, H, stage, look, state, t) {
   const big = Boolean(state.big);
+  const dpr = state.dpr || 1;
   drawBackground(ctx, W, H, t, big ? 'big' : 'stage');
-  const layout = stageLayout(stage, W, H, big);
+  const layout = stageLayout(stage, W, H, big, dpr);
   const { cell, originX, originY } = layout;
+  const cellPx = Math.round(cell * dpr);
 
   ctx.save();
   ctx.translate(originX, originY);
@@ -418,12 +488,14 @@ export function drawStage(ctx, W, H, stage, look, state, t) {
   const seed = stage.id + ':' + (stage.species || '') + ':' + (look.pattern || '');
 
   // ---- the puzzle tray itself -------------------------------------------
-  drawPlate(ctx, stage, play);
-  drawSockets(ctx, stage.cells, look, seed, play);
-  // a whisper of the face on the tray: it tells you where the head goes
-  if (play > 0.01) drawStageFaceHint(ctx, stage, look, 0.16 * play);
-  drawSeams(ctx, stage.cells, play);
-  drawOutline(ctx, stage.cells, play);
+  if (play > 0.01) {
+    const layer = boardLayer(stage, look, seed, cellPx, big);
+    ctx.save();
+    ctx.globalAlpha = play;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(layer.canvas, -layer.pad, -layer.pad, layer.canvas.width / cellPx, layer.canvas.height / cellPx);
+    ctx.restore();
+  }
 
   // hint ghost
   if (state.hint && state.hint.cells && (state.hint.until == null || state.hint.until > t)) {
@@ -481,10 +553,16 @@ export function drawStage(ctx, W, H, stage, look, state, t) {
     ctx.translate(cx, cy);
     ctx.scale(popScale, popScale);
     ctx.translate(-cx, -cy);
-    drawPixelCat(ctx, {
-      cells: stage.cells, deco: stage.deco, look, seed, big,
-      progress, alpha: 1, face: true, outline: true,
-    });
+    if (reveal >= 1) {
+      // settled: blit the cat painted once at device resolution
+      const layer = catLayer(stage, look, seed, cellPx, big);
+      ctx.drawImage(layer.canvas, -layer.pad, -layer.pad, layer.canvas.width / cellPx, layer.canvas.height / cellPx);
+    } else {
+      drawPixelCat(ctx, {
+        cells: stage.cells, deco: stage.deco, look, seed, big,
+        progress, alpha: 1, face: true, outline: true,
+      });
+    }
     ctx.restore();
   }
 
@@ -521,12 +599,13 @@ export function drawPieceThumb(canvas, piece, colorIndex, dpr = 1) {
   const pad = 6;
   const cell = Math.min((W - pad * 2) / box.w, (H - pad * 2) / box.h);
   ctx.save();
-  ctx.translate((W - box.w * cell) / 2, (H - box.h * cell) / 2);
+  ctx.translate((W - box.w * cell) / 2 - box.x0 * cell, (H - box.h * cell) / 2 - box.y0 * cell);
   ctx.scale(cell, cell);
   drawPiece(ctx, piece.cells, BLOCK_COLORS[colorIndex % BLOCK_COLORS.length]);
   ctx.restore();
 }
 
+/** Scale a cat to a small canvas, snapped to whole device pixels per dot. */
 export function drawCatThumb(canvas, look, big = false, dpr = 1, seed = 'thumb', alphaValue = 1, art = null) {
   const ctx = canvas.getContext('2d');
   const W = canvas.width / dpr, H = canvas.height / dpr;
@@ -535,15 +614,18 @@ export function drawCatThumb(canvas, look, big = false, dpr = 1, seed = 'thumb',
   const source = art || (big ? CAT_ART.big : CAT_ART.house);
   const cells = source.cells;
   const box = bboxOf(cells);
-  const uw = box.w + (big ? 0.9 : 0.6);
-  const uh = box.h + (big ? 0.8 : 0.6);
-  const cell = Math.min(W / uw, H / uh);
+  const uw = box.w + (big ? 0.9 : 0.7);
+  const uh = box.h + (big ? 0.8 : 0.7);
+  const fit = Math.min(W / uw, H / uh);
+  const unit = Math.max(1, Math.floor((fit * dpr) / SUB));
+  const cell = (unit * SUB) / dpr;
   ctx.save();
+  ctx.globalAlpha = alphaValue;
   ctx.translate((W - box.w * cell) / 2 - box.x0 * cell, (H - box.h * cell) / 2 - box.y0 * cell);
   ctx.scale(cell, cell);
   drawPixelCat(ctx, {
     cells, deco: source.deco, look, big, seed,
-    progress: 1, alpha: alphaValue, face: true, outline: true, stagger: false,
+    progress: 1, alpha: 1, face: true, outline: true, stagger: false,
   });
   ctx.restore();
 }
