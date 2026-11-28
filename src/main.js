@@ -1708,6 +1708,10 @@ function renderQuiz() {
         Audio.register(1.2);
       } else Audio.error();
       persist();
+      const scoreLine = document.getElementById('quiz-score');
+      if (scoreLine) {
+        scoreLine.textContent = `${t('quizProgress')} ${quizIndex + 1} · ${L('こたえた', 'Answered')} ${save.quiz.answered} · ${L('せいかい', 'correct')} ${save.quiz.correct}`;
+      }
       const answer = el('div', { class: 'answer' });
       answer.append(el('strong', {}, option === q.correct ? t('correctAnswer') : `${t('answerIs')}${label(q.correct)}」`));
       answer.append(el('span', {}, q.fact));
@@ -1724,7 +1728,7 @@ function renderQuiz() {
     options.append(btn);
   }
   app.append(card);
-  app.append(el('p', { class: 'muted note' },
+  app.append(el('p', { class: 'muted note', id: 'quiz-score' },
     `${t('quizProgress')} ${quizIndex + 1} · ${L('こたえた', 'Answered')} ${save.quiz.answered} · ${L('せいかい', 'correct')} ${save.quiz.correct}`));
 }
 
