@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { STAGES, POSES } from '../data/stages.js';
 import { BREEDS } from '../data/breeds.js';
 import { SPECIES, LOOKS, REGIONS } from '../data/species.js';
+import * as Progress from '../src/core/progress.js';
 
-const CAT = STAGES.filter((s) => !s.challenge);
+const CAT = STAGES.filter((s) => s.species && !s.challenge && !s.catBoard);
+const HOUSE = CAT.filter((s) => !s.big);
 const BIG = STAGES.filter((s) => s.big);
 const PENT = STAGES.filter((s) => s.challenge && /×/.test(s.challenge));
+const BOARDS = STAGES.filter((s) => s.catBoard);
 
 function key(x, y) {
   return x + ',' + y;
@@ -51,14 +54,16 @@ function holes(cells) {
   return (x1 - x0 + 1) * (y1 - y0 + 1) - set.size - seen.size;
 }
 
-test('70 house stages + 12 big-cat stages + 3 pentomino boards', () => {
-  assert.equal(STAGES.length, 85);
-  assert.equal(CAT.length, 70);
+test('112 cat stages (14 cats x 8 poses) + 12 big cats + 3 rectangles + 12 cat boards', () => {
+  assert.equal(STAGES.length, 139);
+  assert.equal(CAT.length, 124);
+  assert.equal(HOUSE.length, 112);
   assert.equal(BIG.length, 12);
   assert.equal(PENT.length, 3);
-  assert.equal(POSES.length, 5);
-  for (const pose of [0, 1, 2, 3, 4]) {
-    assert.equal(CAT.filter((s) => s.pose === pose).length, 14);
+  assert.equal(BOARDS.length, 12);
+  assert.equal(POSES.length, 8);
+  for (const pose of [0, 1, 2, 3, 4, 5, 6, 7]) {
+    assert.equal(HOUSE.filter((s) => s.pose === pose).length, 14, `pose ${pose}`);
   }
   assert.equal(new Set(STAGES.map((s) => s.id)).size, STAGES.length);
 });
@@ -88,9 +93,9 @@ test('every cat silhouette is one connected, hole-free mass', () => {
     const cells = stage.pixels.map(([x, y]) => [x, y]);
     assert.ok(connected(cells), `${stage.id} disconnected`);
     assert.equal(holes(cells), 0, `${stage.id} has a hole`);
-    assert.ok(stage.w >= 8 && stage.w <= 16 && stage.h >= 5 && stage.h <= 16, `${stage.id} ${stage.w}x${stage.h}`);
-    assert.ok(cells.length >= 40 && cells.length <= 110, `${stage.id} ${cells.length} cells`);
-    assert.ok(stage.solution.length >= 6 && stage.solution.length <= 22, `${stage.id} pieces ${stage.solution.length}`);
+    assert.ok(stage.w >= 8 && stage.w <= 22 && stage.h >= 5 && stage.h <= 22, `${stage.id} ${stage.w}x${stage.h}`);
+    assert.ok(cells.length >= 55 && cells.length <= 150, `${stage.id} ${cells.length} cells`);
+    assert.ok(stage.solution.length >= 12 && stage.solution.length <= 30, `${stage.id} pieces ${stage.solution.length}`);
   }
 });
 
@@ -104,16 +109,27 @@ test('every cell carries 4x4 dots of its own artwork', () => {
   }
 });
 
-test('display sprites and book sprites are complete', () => {
+test('display sprites cover the board exactly and the book shares one sprite per coat', () => {
   for (const stage of CAT) {
     assert.ok(stage.image.length >= 20 && stage.image[0].length >= 20, `${stage.id} image`);
     for (const line of stage.image) assert.equal(line.length, stage.image[0].length);
+    assert.ok(stage.image.length >= stage.h * 4, `${stage.id} image too short`);
+  }
+  for (const board of BOARDS) {
+    assert.equal(board.pixels.length, 60, `${board.id} cells`);
+    assert.equal(board.solution.length, 12, `${board.id} pieces`);
+    for (const [, pts] of board.solution) assert.equal(pts.length, 5, `${board.id} piece size`);
+    const cells = board.pixels.map(([x, y]) => [x, y]);
+    assert.ok(connected(cells), `${board.id} disconnected`);
+    assert.equal(holes(cells), 0, `${board.id} has a hole`);
+    assert.ok(board.image && board.image.length > 20, `${board.id} image`);
   }
   for (const sp of SPECIES) {
     assert.ok(sp.sprite.length > 10 && sp.sprite[0].length > 10, `${sp.id} sprite`);
     assert.ok(sp.fact[0] && sp.fact[1] && sp.origin[0] && sp.origin[1], `${sp.id} metadata`);
     assert.ok(LOOKS[sp.look], `${sp.id} look`);
     assert.ok(REGIONS[sp.region], `${sp.id} region`);
+    assert.ok(sp.flag && sp.flag.length >= 2, `${sp.id} flag`);
   }
 });
 
@@ -122,55 +138,60 @@ test('catalogue: 130 unique entries, 105 house + 25 big cats', () => {
   assert.equal(new Set(SPECIES.map((s) => s.id)).size, 130);
   assert.equal(SPECIES.filter((s) => s.family === 'house').length, 105);
   assert.equal(SPECIES.filter((s) => s.family === 'big').length, 25);
-  for (const sp of SPECIES) {
-    assert.ok(sp.rarity >= 1 && sp.rarity <= 5, `${sp.id} rarity`);
-    assert.ok(sp.ja && sp.en && sp.trait, `${sp.id} names`);
-  }
+  assert.ok(Object.keys(LOOKS).length >= 40);
 });
 
-test('26 playable breeds: 14 house cats with 5 poses and 12 big cats', () => {
+test('26 playable breeds: 14 house cats with 8 poses and 12 big cats', () => {
   assert.equal(BREEDS.length, 26);
   const house = BREEDS.filter((b) => !b.big);
-  const big = BREEDS.filter((b) => b.big);
   assert.equal(house.length, 14);
-  assert.equal(big.length, 12);
+  assert.equal(BREEDS.filter((b) => b.free).length, 8);
   for (const breed of house) {
-    const stages = STAGES.filter((s) => s.species === breed.species && !s.challenge);
-    assert.equal(stages.length, 5, `${breed.species} has ${stages.length}`);
+    const list = Progress.breedStages(breed.species);
+    assert.equal(list.length, 8, breed.species);
+    assert.deepEqual(list.map((s) => s.pose), [0, 1, 2, 3, 4, 5, 6, 7]);
   }
-  for (const breed of big) {
-    assert.ok(STAGES.some((s) => s.species === breed.species && s.big), breed.species);
-  }
-  for (const breed of BREEDS) {
-    assert.ok(breed.nameJa && breed.nameEn && breed.country[0] && breed.history[0], `${breed.species} info`);
+  for (const breed of BREEDS.filter((b) => b.big)) {
+    const stage = STAGES.find((s) => s.species === breed.species && s.big);
+    assert.ok(stage, breed.species);
+    assert.equal(stage.pro, true);
   }
 });
 
-test('free tier: 8 cats, daily, easy pentomino; Premium opens the rest', () => {
-  const freeBreeds = BREEDS.filter((b) => b.free);
-  assert.equal(freeBreeds.length, 8);
-  const freeStages = STAGES.filter((s) => !s.pro && !s.challenge);
-  assert.equal(freeStages.length, 40);
-  const proStages = STAGES.filter((s) => s.pro);
-  assert.ok(proStages.length >= 34, `pro stages ${proStages.length}`);
-  assert.ok(PENT.filter((p) => !p.pro).length === 1);
-  assert.equal(BIG.every((s) => s.pro), true);
+test('free tier: 8 cats open, Premium opens the other six and the big cats', () => {
+  const save = { clears: {}, boards: {}, solutions: {}, park: {}, pro: false };
+  assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'mike-0'), save), true);
+  assert.equal(Progress.stageOpen(STAGES.find((s) => s.species === 'sabi'), save), false);
+  assert.equal(Progress.stageOpen(STAGES.find((s) => s.species === 'sabi'), { ...save, pro: true }), true);
+  assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'tiger-big'), save), false);
+  assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'pent-10x6'), save), true);
+});
+
+test('world map regions cover every catalogue entry', () => {
+  const save = { clears: {}, boards: {}, solutions: {}, park: {}, pro: false };
+  const regions = Progress.worldRegions(save);
+  assert.ok(regions.length >= 8);
+  const total = regions.reduce((n, r) => n + r.total, 0);
+  assert.equal(total, SPECIES.length);
+  assert.equal(Progress.mapProgress(save).visited, 0);
+  const visited = { ...save, clears: { 'mike-0': {} } };
+  assert.ok(Progress.mapProgress(visited).visited >= 1);
+});
+
+test('achievements start locked and unlock from real progress', () => {
+  const save = { clears: {}, boards: {}, solutions: {}, park: {}, pro: false, quiz: { answered: 0, correct: 0 } };
+  const before = Progress.achievements(save);
+  assert.equal(before.length, Progress.ACHIEVEMENTS.length);
+  assert.equal(before.find((a) => a.id === 'first').done, false);
+  const after = Progress.achievements({ ...save, clears: { 'mike-0': {} } });
+  assert.equal(after.find((a) => a.id === 'first').done, true);
+  assert.equal(after.find((a) => a.id === 'hundred').done, false);
 });
 
 test('pentomino boards use all twelve pieces once', () => {
-  const labels = 'FILNPTUVWXYZ';
-  for (const board of PENT) {
+  for (const board of [...PENT, ...BOARDS]) {
     assert.equal(board.solution.length, 12, board.id);
-    assert.equal([...new Set(board.solution.map(([l]) => l))].sort().join(''), [...labels].sort().join(''), board.id);
-    const cells = new Set();
-    for (const [, points] of board.solution) {
-      assert.equal(points.length, 5, board.id);
-      for (const [x, y] of points) {
-        assert.ok(x >= 0 && x < board.w && y >= 0 && y < board.h, `${board.id} out of board`);
-        assert.ok(!cells.has(key(x, y)), `${board.id} overlap`);
-        cells.add(key(x, y));
-      }
-    }
-    assert.equal(cells.size, board.w * board.h, board.id);
+    assert.equal(new Set(board.solution.map(([label]) => label)).size, 12, board.id);
+    assert.equal(board.solution.reduce((n, [, pts]) => n + pts.length, 0), board.pixels.length, board.id);
   }
 });

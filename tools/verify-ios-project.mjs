@@ -140,11 +140,18 @@ for (const stage of STAGES) {
   if (got.size !== target.size) { allSolvable = false; details.push(`${stage.id}:cover`); }
 }
 check(`stages: all ${STAGES.length} stages tile exactly`, allSolvable, details.slice(0, 6));
-const house = STAGES.filter((s) => !s.challenge);
+const house = STAGES.filter((s) => s.species && !s.big && !s.catBoard);
 const big = STAGES.filter((s) => s.big);
 const pent = STAGES.filter((s) => s.challenge && /×/.test(s.challenge));
-check('stages: 70 house + 12 big + 3 pentomino', STAGES.length === 85 && house.length === 70 && big.length === 12 && pent.length === 3, STAGES.length);
-check('stages: five poses for every house cat', [0, 1, 2, 3, 4].every((p) => house.filter((s) => s.pose === p).length === 14));
+const catBoards = STAGES.filter((s) => s.catBoard);
+check('stages: 112 cat + 12 big + 3 pentomino + 12 cat boards',
+  STAGES.length === 139 && house.filter((s) => !s.big).length === 112 && big.length === 12
+  && pent.length === 3 && catBoards.length === 12, STAGES.length);
+check('stages: eight poses for every house cat',
+  [0, 1, 2, 3, 4, 5, 6, 7].every((p) => house.filter((s) => s.pose === p && !s.big).length === 14));
+check('boards: every cat board is sixty cells of twelve pentominoes',
+  catBoards.every((b) => b.pixels.length === 60 && b.solution.length === 12
+    && b.solution.every(([, pts]) => pts.length === 5)));
 
 const speciesMod = await import(resolve(ROOT, 'data/species.js'));
 check('catalogue: 130 species (105 house + 25 big)', speciesMod.SPECIES.length === 130 && speciesMod.SPECIES.filter((s) => s.family === 'house').length === 105 && speciesMod.SPECIES.filter((s) => s.family === 'big').length === 25);

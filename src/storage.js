@@ -9,6 +9,7 @@ export const DEFAULTS = Object.freeze({
   boards: {},
   solutions: {},
   park: {},
+  last: null,
   quiz: { answered: 0, correct: 0 },
   stats: { plays: 0, clears: 0, pieces: 0 },
   settings: {

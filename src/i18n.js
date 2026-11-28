@@ -88,10 +88,10 @@ importData|データを読み込む|Import data|导入数据|匯入資料|가져
 imported|進捗を取り込みました。|Progress imported.|已导入进度|已匯入進度|진행을 가져왔어요|Progreso importado|Progresso importado|Progression importée|Fortschritt importiert|Progressi importati|นำเข้าความคืบหน้าแล้ว|Progres diimpor
 importFailed|セーブデータを読み込めませんでした。|Could not import the save data.|无法读取存档|無法讀取存檔|세이브를 읽을 수 없어요|No se pudo importar|Não foi possível importar|Import impossible|Import fehlgeschlagen|Import non riuscito|นำเข้าไม่ได้|Gagal mengimpor
 saveFailed|この端末では進捗を保存できません。|Progress could not be saved on this device.|无法保存进度|無法儲存進度|진행을 저장할 수 없어요|No se pudo guardar|Não foi possível salvar|Sauvegarde impossible|Speichern fehlgeschlagen|Salvataggio non riuscito|บันทึกไม่ได้|Gagal menyimpan
-proC1|世界のねこ6種・30ステージ|6 world cats · 30 stages|6种世界猫・30关|6種世界貓・30關|세계 고양이 6종·30스테이지|6 gatos del mundo · 30 niveles|6 gatos do mundo · 30 fases|6 chats du monde · 30 niveaux|6 Weltkatzen · 30 Level|6 gatti del mondo · 30 livelli|แมวโลก 6 ชนิด · 30 ด่าน|6 kucing dunia · 30 level
+proC1|世界のねこ6種・48ステージ|6 world cats · 48 stages|6种世界猫・48关|6種世界貓・48關|세계 고양이 6종·48스테이지|6 gatos del mundo · 48 niveles|6 gatos do mundo · 48 fases|6 chats du monde · 48 niveaux|6 Weltkatzen · 48 Level|6 gatti del mondo · 48 livelli|แมวโลก 6 ชนิด · 48 ด่าน|6 kucing dunia · 48 level
 proC2|大型ネコ科チャレンジ 12ステージ|12 big-cat challenge stages|12个大型猫科挑战|12個大型貓科挑戰|대형 고양이과 12스테이지|12 retos de grandes felinos|12 desafios de grandes felinos|12 défis de grands félins|12 Großkatzen-Level|12 sfide dei grandi felini|12 ด่านแมวใหญ่|12 level kucing besar
 proC3|130種の図鑑をすべて解放|Unlock all 130 book entries|解锁全部130种图鉴|解鎖全部130種圖鑑|도감 130종 전체 해제|Las 130 fichas|Todas as 130 fichas|Les 130 fiches|Alle 130 Einträge|Tutte le 130 schede|ปลดล็อก 130 ชนิด|Buka semua 130 entri
-proC4|上級ペントミノ 2面|2 advanced pentomino boards|2个高级五格骨牌|2個高級五格骨牌|고급 펜토미노 2면|2 tableros avanzados|2 tabuleiros avançados|2 plateaux avancés|2 Profi-Bretter|2 tavole avanzate|กระดานขั้นสูง 2 ชุด|2 papan lanjutan
+proC4|上級ペントミノと猫型パズル|Advanced and cat-shaped boards|高级与猫型拼板|高級與貓型拼板|고급·고양이 펜토미노|Tableros avanzados y felinos|Tabuleiros avançados e felinos|Plateaux avancés et félins|Profi- und Katzenbretter|Tavole avanzate e felini|กระดานขั้นสูงและรูปแมว|Papan lanjut dan bentuk kucing
 proC5|広告なし・買い切り|No ads, one-time purchase|无广告·买断|無廣告·買斷|광고 없음·1회 구매|Sin anuncios, pago único|Sem anúncios, compra única|Sans pub, achat unique|Keine Werbung, einmalig|Senza pubblicità|ไม่มีโฆษณา จ่ายครั้งเดียว|Tanpa iklan, sekali bayar
 proBought|プレミアムを解放しました。ありがとうございます！|Premium unlocked. Thank you!|已解锁高级版！|已解鎖高級版！|프리미엄 해제!|¡Premium activado!|Premium ativado!|Premium activé !|Premium freigeschaltet!|Premium sbloccato!|ปลดล็อกพรีเมียมแล้ว!|Premium terbuka!
 proNeeded|プレミアムで解放されます|Unlocked with Premium|需要高级版|需要高級版|프리미엄에서 해제|Con Premium|Com Premium|Avec Premium|Mit Premium|Con Premium|ต้องมีพรีเมียม|Perlu Premium
@@ -103,7 +103,7 @@ puzzleDone|完成|Done|完成|完成|완성|Hecho|Pronto|Terminé|Fertig|Fatto|�
 resetDone|記録をリセットしました。|Progress reset.|已重置记录|已重置紀錄|기록을 초기화했어요|Progreso reiniciado|Progresso redefinido|Progression réinitialisée|Fortschritt zurückgesetzt|Progressi azzerati|รีเซ็ตแล้ว|Progres direset
 confirmReset|すべての記録をリセットしますか？|Reset all progress?|要重置全部记录吗？|要重置全部紀錄嗎？|모든 기록을 초기화할까요?|¿Borrar todo?|Apagar tudo?|Tout effacer ?|Alles löschen?|Azzerare tutto?|ล้างทั้งหมด?|Hapus semua?
 welcomeTagline|パズルで猫に会おう！|Piece by piece, meet the cats!|用拼图遇见猫咪！|用拼圖遇見貓咪！|퍼즐로 고양이를 만나요!|¡Conoce gatos con puzles!|Conheça gatos com puzzles!|Rencontre les chats !|Triff die Katzen!|Incontra i gatti!|พบแมวด้วยปริศนา!|Temui kucing!
-catsAndPoses|14種の猫と5つのポーズ|14 cats · 5 poses|14种猫・5种姿势|14種貓・5種姿勢|14종 고양이·5가지 자세|14 gatos · 5 poses|14 gatos · 5 poses|14 chats · 5 poses|14 Katzen · 5 Posen|14 gatti · 5 pose|แมว 14 ชนิด · 5 ท่า|14 kucing · 5 pose
+catsAndPoses|14種の猫と8つのポーズ|14 cats · 8 poses|14种猫・8种姿势|14種貓・8種姿勢|14종 고양이·8가지 자세|14 gatos · 8 poses|14 gatos · 8 poses|14 chats · 8 poses|14 Katzen · 8 Posen|14 gatti · 8 pose|แมว 14 ชนิด · 8 ท่า|14 kucing · 8 pose
 playHero|ミケであそぶ|Play Calico|和三花猫玩|和三花貓玩|삼색이로 플레이|Jugar con tricolor|Jogar com tricolor|Jouer la tricolore|Mit der Glückskatze|Gioca con la tricolore|เล่นกับแมวสามสี|Main kucing belang
 catalogHint|クリアした猫が図鑑に載ります|Cleared cats join the book|通关的猫会进图鉴|通關的貓會進圖鑑|완료한 고양이가 도감에|Los gatos superados entran|Gatos concluídos entram|Les chats terminés entrent|Geschaffte Katzen kommen ins Buch|I gatti completati entrano|แมวที่ผ่านจะเข้าสารานุกรม|Kucing selesai masuk buku
 dailyDesc|今日のパズルに挑戦|Try today’s puzzle|挑战今日拼图|挑戰今日拼圖|오늘의 퍼즐|El puzle de hoy|O quebra-cabeça de hoje|Le puzzle du jour|Das Rätsel von heute|Il puzzle di oggi|ปริศนาวันนี้|Teka-teki hari ini
@@ -123,6 +123,57 @@ proUnlockNote|プレミアム（¥300・買い切り）で解放されます。|
 freeTierCats|無料でも基本の8種の猫、日替わり、ペントミノ、クイズが遊べます。|The free game includes 8 cats, the daily puzzle, pentomino and the quiz.|免费可玩8种猫、每日挑战、五格骨牌和问答|免費可玩8種貓、每日挑戰、五格骨牌和問答|무료로 기본 8종, 오늘의 퍼즐, 펜토미노, 퀴즈를 즐길 수 있어요|Gratis: 8 gatos, reto diario, pentominós y quiz|Grátis: 8 gatos, desafio diário, pentaminós e quiz|Gratuit : 8 chats, défi du jour, pentaminos et quiz|Gratis: 8 Katzen, Tagesrätsel, Pentomino und Quiz|Gratis: 8 gatti, sfida del giorno, pentamini e quiz|ฟรี: แมว 8 ชนิด ปริศนาวันนี้ เพนโตมิโน และแบบทดสอบ|Gratis: 8 kucing, teka-teki harian, pentomino, kuis
 settingsSub|言語・文字・サウンド|Language, text, sound|语言·文字·声音|語言·文字·聲音|언어·글자·소리|Idioma, texto, sonido|Idioma, texto, som|Langue, texte, son|Sprache, Text, Ton|Lingua, testo, audio|ภาษา ตัวอักษร เสียง|Bahasa, teks, suara
 bookSub|130種の猫|130 cats|130种猫咪|130種貓咪|130종 고양이|130 gatos|130 gatos|130 chats|130 Katzen|130 gatti|แมว 130 ชนิด|130 kucing
+menuTitle|メニュー|Menu|菜单|選單|메뉴|Menú|Menu|Menu|Menü|Menu|เมนู|Menu
+worldMap|世界地図|World map|世界地图|世界地圖|세계 지도|Mapa del mundo|Mapa-múndi|Carte du monde|Weltkarte|Mappa del mondo|แผนที่โลก|Peta dunia
+mapSub|地域から猫を探す|Find cats by region|按地区找猫|按地區找貓|지역별 고양이|Gatos por región|Gatos por região|Des chats par région|Katzen nach Region|Gatti per regione|หาแมวตามภูมิภาค|Cari kucing per wilayah
+challengeTitle|チャレンジ|Challenges|挑战|挑戰|챌린지|Retos|Desafios|Défis|Herausforderungen|Sfide|ความท้าทาย|Tantangan
+challengeSub|大型ネコ科とやりこみ|Big cats and mastery|大型猫科与挑战|大型貓科與挑戰|대형 고양이과와 도전|Grandes felinos y retos|Grandes felinos e desafios|Grands félins et défis|Großkatzen und mehr|Grandi felini e sfide|แมวใหญ่และความท้าทาย|Kucing besar dan tantangan
+achievementsTitle|実績|Achievements|成就|成就|업적|Logros|Conquistas|Succès|Erfolge|Obiettivi|ความสำเร็จ|Pencapaian
+achievementsSub|集めたバッジ|Badges earned|获得的徽章|獲得的徽章|모은 배지|Insignias|Medalhas|Badges|Abzeichen|Distintivi|เหรียญที่ได้|Lencana
+continueStage|前回のステージ|Continue|上次的关卡|上次的關卡|이어서 하기|Continuar|Continuar|Reprendre|Weiter|Continua|เล่นต่อ|Lanjutkan
+practiceTitle|操作を練習|Practice controls|练习操作|練習操作|조작 연습|Practicar controles|Praticar controles|Apprendre les gestes|Steuerung üben|Prova i comandi|ฝึกการควบคุม|Latih kontrol
+practiceGuide|ピースをドラッグして置いてみよう。回転もできるよ。|Drag a piece onto the board. Try rotating it too.|试着拖动拼块，也可以旋转|試著拖動拼塊，也可以旋轉|조각을 끌어 놓아 보세요. 회전도 돼요.|Arrastra una pieza al tablero.|Arraste uma peça ao tabuleiro.|Glisse une pièce sur le plateau.|Ziehe ein Teil auf das Brett.|Trascina un pezzo sul tabellone.|ลากชิ้นส่วนลงกระดาน|Seret keping ke papan
+catBoardLabel|猫型60マス|Cat shape|猫型60格|貓型60格|고양이 60칸|Silueta 60|Silhueta 60|Silhouette 60|Katzenform 60|Sagoma 60|รูปแมว 60|Bentuk 60
+boardComplete|猫型が完成！|Cat shape complete!|猫型完成！|貓型完成！|고양이 완성!|¡Silueta completada!|Silhueta completa!|Silhouette terminée !|Katzenform fertig!|Sagoma completata!|รูปแมวเสร็จแล้ว!|Bentuk kucing selesai!
+pentRect|12ピースの長方形|Rectangles|长方形|長方形|직사각형|Rectángulos|Retângulos|Rectangles|Rechtecke|Rettangoli|สี่เหลี่ยม|Persegi panjang
+pentCat|猫型60マス|Cat silhouettes|猫型60格|貓型60格|고양이 60칸|Siluetas|Silhuetas|Silhouettes|Katzenformen|Sagome|รูปแมว|Siluet kucing
+pentCatHint|12種類のピースで猫の形を埋めよう。|Fill a cat with the twelve pieces.|用12种拼块填满猫形|用12種拼塊填滿貓形|12가지 조각으로 고양이를 채워요|Rellena un gato con las doce piezas.|Preencha um gato com as doze peças.|Remplis un chat avec les douze pièces.|Fülle eine Katze mit den zwölf Teilen.|Riempi un gatto con i dodici pezzi.|เติมรูปแมวด้วย 12 ชิ้น|Isi bentuk kucing dengan 12 keping
+mapVisited|訪れた地域|Regions visited|已到访地区|已到訪地區|방문한 지역|Regiones visitadas|Regiões visitadas|Régions visitées|Besuchte Regionen|Regioni visitate|ภูมิภาคที่ไป|Wilayah dikunjungi
+mapSpecies|見つけた猫|Cats found|发现的猫|發現的貓|발견한 고양이|Gatos encontrados|Gatos encontrados|Chats trouvés|Gefundene Katzen|Gatti trovati|แมวที่พบ|Kucing ditemukan
+mapRegionFound|発見|Found|已发现|已發現|발견|Descubiertos|Descobertos|Trouvés|Entdeckt|Trovati|ค้นพบ|Ditemukan
+challengeBig|大型ネコ科|Big cats|大型猫科|大型貓科|대형 고양이과|Grandes felinos|Grandes felinos|Grands félins|Großkatzen|Grandi felini|แมวใหญ่|Kucing besar
+challengeBoards|ペントミノ|Pentomino|五格骨牌|五格骨牌|펜토미노|Pentominós|Pentaminós|Pentaminos|Pentomino|Pentamini|เพนโตมิโน|Pentomino
+challengeAll|猫ごとの達成|By cat|每只猫的进度|每隻貓的進度|고양이별 달성|Por gato|Por gato|Par chat|Nach Katze|Per gatto|ตามแมว|Per kucing
+achievementsEarned|獲得したバッジ|Badges earned|已获得徽章|已獲得徽章|획득한 배지|Insignias|Medalhas|Badges|Abzeichen|Distintivi|เหรียญที่ได้|Lencana didapat
+poseSleep|寝る|Sleep|睡觉|睡覺|자기|Durmiendo|Dormindo|Dort|Schlafen|Dorme|นอน|Tidur
+poseJump|ジャンプ|Jump|跳跃|跳躍|점프|Saltando|Saltando|Saut|Springen|Salta|กระโดด|Lompat
+posePounce|ねらい|Pounce|伏击|伏擊|사냥 자세|Al acecho|À espreita|À l’affût|Lauernd|In agguato|ซุ่ม|Mengintai
+achFirst|はじめての猫|First cat|第一只猫|第一隻貓|첫 고양이|Primer gato|Primeiro gato|Premier chat|Erste Katze|Primo gatto|แมวตัวแรก|Kucing pertama
+achFirstDesc|ステージを1つクリア|Clear one stage|通关1关|通關1關|1스테이지 완료|Supera un nivel|Conclua uma fase|Termine un niveau|Schaffe ein Level|Completa un livello|ผ่าน 1 ด่าน|Selesaikan 1 level
+achTen|10ステージ|Ten stages|10关|10關|10스테이지|Diez niveles|Dez fases|Dix niveaux|Zehn Level|Dieci livelli|10 ด่าน|10 level
+achTenDesc|ステージを10こクリア|Clear ten stages|通关10关|通關10關|10스테이지 완료|Supera diez niveles|Conclua dez fases|Termine dix niveaux|Schaffe zehn Level|Completa dieci livelli|ผ่าน 10 ด่าน|Selesaikan 10 level
+achFifty|50ステージ|Fifty stages|50关|50關|50스테이지|Cincuenta niveles|Cinquenta fases|Cinquante niveaux|Fünfzig Level|Cinquanta livelli|50 ด่าน|50 level
+achFiftyDesc|ステージを50こクリア|Clear fifty stages|通关50关|通關50關|50스테이지 완료|Supera cincuenta|Conclua cinquenta|Termine cinquante|Schaffe fünfzig|Completa cinquanta|ผ่าน 50 ด่าน|Selesaikan 50 level
+achHundred|100ステージ|Hundred stages|100关|100關|100스테이지|Cien niveles|Cem fases|Cent niveaux|Hundert Level|Cento livelli|100 ด่าน|100 level
+achHundredDesc|ステージを100こクリア|Clear a hundred stages|通关100关|通關100關|100스테이지 완료|Supera cien|Conclua cem|Termine cent|Schaffe hundert|Completa cento|ผ่าน 100 ด่าน|Selesaikan 100 level
+achPoses|8つのポーズ|Eight poses|8种姿势|8種姿勢|8가지 자세|Ocho poses|Oito poses|Huit poses|Acht Posen|Otto pose|8 ท่า|8 pose
+achPosesDesc|すべてのポーズを1回ずつ|Try every pose once|每种姿势都玩一次|每種姿勢都玩一次|모든 자세를 한 번씩|Prueba cada pose|Experimente cada pose|Essaie chaque pose|Jede Pose einmal|Prova ogni posa|ลองทุกท่า|Coba semua pose
+achBreed|コンプリート|One cat complete|完成一只猫|完成一隻貓|한 마리 완성|Un gato completo|Um gato completo|Un chat complet|Eine Katze komplett|Un gatto completo|แมวครบ|Satu kucing lengkap
+achBreedDesc|1種の全ポーズをクリア|All poses of one cat|一只猫全部姿势|一隻貓全部姿勢|한 고양이 모든 자세|Todas las poses de un gato|Todas as poses de um gato|Toutes les poses d’un chat|Alle Posen einer Katze|Tutte le pose di un gatto|ทุกท่าของแมวตัวเดียว|Semua pose satu kucing
+achBig|大型ネコ科|Big cat|大型猫科|大型貓科|대형 고양이과|Gran felino|Grande felino|Grand félin|Großkatze|Grande felino|แมวใหญ่|Kucing besar
+achBigDesc|大型ネコ科のパズルをクリア|Clear a big-cat puzzle|通关大型猫科|通關大型貓科|대형 고양이과 퍼즐 완료|Supera un gran felino|Conclua um grande felino|Termine un grand félin|Schaffe eine Großkatze|Completa un grande felino|ผ่านปริศนาแมวใหญ่|Selesaikan puzzle kucing besar
+achBook|図鑑25種|Twenty-five in the book|图鉴25种|圖鑑25種|도감 25종|Veinticinco fichas|Vinte e cinco fichas|Vingt-cinq fiches|Fünfundzwanzig im Buch|Venticinque schede|25 ชนิด|25 di buku
+achBookDesc|図鑑に25種を載せる|Twenty-five species found|收集25种|收集25種|25종 발견|Veinticinco especies|Vinte e cinco espécies|Vingt-cinq espèces|Fünfundzwanzig Arten|Venticinque specie|พบ 25 ชนิด|25 spesies
+achBoard|ペントミノ|Pentomino|五格骨牌|五格骨牌|펜토미노|Pentominó|Pentaminó|Pentamino|Pentomino|Pentamino|เพนโตมิโน|Pentomino
+achBoardDesc|ペントミノを1つ完成|Solve one pentomino|完成一个五格骨牌|完成一個五格骨牌|펜토미노 1개 완성|Resuelve un pentominó|Resolva um pentaminó|Résous un pentamino|Löse ein Pentomino|Risolvi un pentamino|แก้เพนโตมิโน 1 อัน|Selesaikan satu pentomino
+achSolutions|3つの解答|Three solutions|3个答案|3個答案|해답 3개|Tres soluciones|Três soluções|Trois solutions|Drei Lösungen|Tre soluzioni|3 คำตอบ|3 solusi
+achSolutionsDesc|同じ盤面で3つの解答|Find three tilings of one board|同一盘面3种解法|同一盤面3種解法|한 판에 해답 3개|Tres soluciones de un tablero|Três soluções de um tabuleiro|Trois solutions d’un plateau|Drei Lösungen eines Bretts|Tre soluzioni di un tabellone|3 คำตอบของกระดานเดียว|Tiga solusi satu papan
+achDaily|日替わり|Daily|每日挑战|每日挑戰|오늘의 퍼즐|Reto diario|Desafio diário|Défi du jour|Tagesrätsel|Sfida del giorno|ปริศนาวันนี้|Teka-teki harian
+achDailyDesc|日替わりをクリア|Clear today’s puzzle|通关今日拼图|通關今日拼圖|오늘의 퍼즐 완료|Supera el puzle de hoy|Conclua o de hoje|Termine le puzzle du jour|Löse das Tagesrätsel|Completa il puzzle di oggi|ผ่านปริศนาวันนี้|Selesaikan teka-teki hari ini
+achQuiz|クイズ10問|Ten quiz answers|答对10题|答對10題|퀴즈 10문제|Diez aciertos|Dez acertos|Dix bonnes réponses|Zehn richtige Antworten|Dieci risposte|ตอบถูก 10 ข้อ|10 jawaban benar
+achQuizDesc|クイズに10問正解|Answer ten quiz questions|答对10道|答對10道|퀴즈 10문제 정답|Acierta diez|Acerte dez|Dix bonnes réponses|Zehn richtig|Dieci corrette|ตอบถูก 10 ข้อ|Jawab benar 10
+achPro|プレミアム|Premium|高级版|高級版|프리미엄|Premium|Premium|Premium|Premium|Premium|พรีเมียม|Premium
+achProDesc|プレミアムを解放|Unlock Premium|解锁高级版|解鎖高級版|프리미엄 해제|Activa Premium|Ative o Premium|Active Premium|Premium freischalten|Attiva Premium|ปลดล็อกพรีเมียม|Buka Premium
 `.trim();
 
 const EXTRA = {};

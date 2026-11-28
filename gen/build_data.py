@@ -3,9 +3,11 @@
   python3 gen/build_data.py
 
 Writes
-  data/stages.js   cat stages (5 poses x playable breeds), big-cat stages,
-                   pentomino boards, and a display sprite per stage
-  data/species.js  130 catalogue entries with origin, fact and book sprite
+  data/stages.js   cat stages (8 poses x playable breeds), big-cat stages,
+                   pentomino boards (rectangles + cat silhouettes) and a
+                   display sprite per stage
+  data/species.js  130 catalogue entries, 46 coat looks and one shared
+                   illustration sprite per look
   data/breeds.js   playable breeds (names, flags, coats, sources)
 """
 from __future__ import annotations
@@ -18,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import catpaint
+import catart
 from content import DETAIL, REGIONS
 from species import LOOKS, SPECIES
 
@@ -33,15 +35,22 @@ PLAYABLE = [
     ('bengal', False), ('scottish_fold', False),
 ]
 BIG = [
-    ('tiger',), ('jaguar',), ('lion',), ('puma',), ('cheetah',), ('serval',),
-    ('leopard',), ('ocelot',), ('snow_leopard',), ('manul',), ('caracal',), ('yamanyan',),
+    'tiger', 'jaguar', 'lion', 'puma', 'cheetah', 'serval',
+    'leopard', 'ocelot', 'snow_leopard', 'manul', 'caracal', 'yamanyan',
 ]
+
+POSES = [
+    ('おすわり', 'Sit'), ('立ち', 'Stand'), ('伏せ', 'Loaf'), ('歩き', 'Walk'),
+    ('伸び', 'Stretch'), ('寝る', 'Sleep'), ('ジャンプ', 'Jump'), ('ねらい', 'Pounce'),
+]
+# cells per unit for each pose, chosen to keep the silhouette chunky and kind
+POSE_SCALE = [1.02, 1.00, 1.02, 0.98, 0.98, 1.00, 0.98, 0.98]
 
 # breed metadata for the detail sheet (name, english, flag, country, size, coat,
 # trait, history, work, height, weight)
 BREED_INFO = {
     'mike': ('ミケ', 'Calico', '🇯🇵', '日本', 'Japan', '小型', 'Small', '白・黒・茶の三色', 'White, black and red', '三色のまだら模様', 'Three-colour patchwork',
-             '日本では古くから招き猫のモデルにもなりました。', 'In Japan, calicoes have long been models for the beckoning cat.', '伴侶犬ならぬ伴侶猫', 'Companion cat', '—', '—'),
+             '日本では古くから招き猫のモデルにもなりました。', 'In Japan, calicoes have long been models for the beckoning cat.', '伴侶猫', 'Companion cat', '—', '—'),
     'chatora': ('チャトラ', 'Ginger Tabby', '🇯🇵', '日本', 'Japan', '小型', 'Small', '茶色の縞', 'Ginger stripes', 'あたたかい色の縞模様', 'Warm ginger stripes',
                 '日本の家猫でもっともよく見られる毛色のひとつです。', 'One of the most common coats among Japanese house cats.', 'ネズミ捕り', 'Mousing', '—', '—'),
     'kuro': ('クロ', 'Black Cat', '🇯🇵', '日本', 'Japan', '小型', 'Small', '漆黒', 'Jet black', '艶のある黒い毛', 'Glossy black fur',
@@ -95,77 +104,46 @@ BREED_INFO = {
 }
 
 
-POSES = [
-    ('おすわり', 'Sit'), ('立ち', 'Stand'), ('伏せ', 'Loaf'), ('歩き', 'Walk'), ('伸び', 'Stretch'),
-]
-
-# mask scales and piece sizes per pose (cells per unit / piece cell counts)
-POSE_SPEC = [0.95, 0.95, 1.00, 0.95, 0.95]
-PIECE_SIZES = [(5, 6, 5, 5, 6), (5, 5, 5, 4), (5, 5, 6, 5), (5, 5, 5, 4, 5), (4, 5, 5, 4, 5)]
-
-
 # --------------------------------------------------------------- packing
-def partition(cells, seed, sizes):
-    rng = random.Random(seed)
-    remaining = set(cells)
-    pieces = []
-    order = sorted(remaining)
-    rng.shuffle(order)
-    while remaining:
-        start = next((c for c in order if c in remaining), None)
-        piece = {start}
-        target = rng.choice(sizes)
-        while len(piece) < target:
-            options = []
-            for (x, y) in piece:
-                for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                    if n in remaining and n not in piece:
-                        options.append(n)
-            if not options:
-                break
-            # prefer the cell with the most neighbours already in the piece and
-            # keep the rest of the region connected
-            scores = []
-            for n in set(options):
-                touch = sum((n[0] + dx, n[1] + dy) in piece for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-                rest = remaining - piece - {n}
-                if rest and not _connected(rest):
-                    continue
-                scores.append((touch, rng.random(), n))
-            if not scores:
-                break
-            scores.sort(reverse=True)
-            piece.add(scores[0][2])
-        remaining -= piece
-        pieces.append(sorted(piece))
-    return pieces
+SHAPES = dict(
+    I=['####'], O=['##', '##'],
+    L=['#...', '####'], J=['..#', '###'], T=['###', '.#.'], S=['.##', '##.'],
+    Z=['##.', '.##'], P=['##', '##', '#.'], F=['.##', '##.', '.#.'],
+    U=['#.#', '###'], V=['#..', '###'], W=['#..', '##.', '.##'], X=['.#.', '###', '.#.'],
+    Y=['.#..', '####'], N=['##..', '.###'],
+)
+# small shapes make leftovers fit where a straight pentomino cannot
+EXTRA_SHAPES = dict(
+    tri=['##', '#.'], tri2=['##', '.#'], L3=['#', '##'], I3=['###'],
+    dot=['#'],
+)
 
 
-def fix_sizes(pieces, minimum=4):
-    """Merge a too-small remainder into an adjacent piece."""
-    pieces = [set(p) for p in pieces]
-    changed = True
-    while changed:
-        changed = False
-        for piece in sorted(pieces, key=len):
-            if len(piece) >= minimum:
-                continue
-            best, best_size = None, 10 ** 9
-            for other in pieces:
-                if other is piece:
-                    continue
-                if any((x + dx, y + dy) in other for x, y in piece for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-                    if len(other) < best_size:
-                        best, best_size = other, len(other)
-            if best is not None:
-                best |= piece
-                pieces.remove(piece)
-                changed = True
-                break
-    return pieces
+def normal(cells):
+    mx = min(x for x, _ in cells)
+    my = min(y for _, y in cells)
+    return tuple(sorted((x - mx, y - my) for x, y in cells))
 
 
-def _connected(cells):
+def variants(cells):
+    seen = set()
+    for swap in (0, 1):
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                seen.add(normal([(sx * y, sy * x) if swap else (sx * x, sy * y) for x, y in cells]))
+    return seen
+
+
+def form_map(shapes):
+    return {k: variants([(x, y) for y, row in enumerate(rows) for x, c in enumerate(row) if c == '#'])
+            for k, rows in shapes.items()}
+
+
+PATTERNS = form_map(SHAPES)
+SMALL = form_map(EXTRA_SHAPES)
+
+
+def connected(cells):
     cells = set(cells)
     start = next(iter(cells))
     seen = {start}
@@ -179,76 +157,134 @@ def _connected(cells):
     return len(seen) == len(cells)
 
 
-def scramble(cells, rng):
-    cells = normalize(cells)
-    if rng.random() < .5:
-        cells = normalize([(-x, y) for x, y in cells])
-    for _ in range(rng.randint(0, 3)):
-        cells = normalize([(-y, x) for x, y in cells])
-    return cells
+def partition(mask, seed):
+    """Exact cover with pentomino-first shapes, leftovers merged in."""
+    rng = random.Random(seed)
+    options = {p: [] for p in mask}
+    for width, forms in ((PATTERNS, 1.0), (SMALL, 1.0)):
+        for name, shapes in width.items():
+            for shape in sorted(shapes):
+                size = len(shape)
+                for x, y in sorted(mask):
+                    group = frozenset((x + a, y + b) for a, b in shape)
+                    if group <= mask:
+                        for p in group:
+                            options[p].append((name, group))
+    for rows in options.values():
+        rng.shuffle(rows)
+    budget = [220]
+
+    def find(left, allowance):
+        if not left:
+            return []
+        if budget[0] <= 0 or len(left) % 5 > allowance:
+            return None
+        budget[0] -= 1
+        p = min(sorted(left), key=lambda q: sum(g <= left for _, g in options[q]))
+        for name, group in options[p]:
+            if group <= left:
+                result = find(left - group, allowance)
+                if result is not None:
+                    return [(name, group)] + result
+        if allowance:
+            result = find(left - {p}, allowance - 1)
+            if result is not None:
+                return [('+', frozenset([p]))] + result
+        return None
+
+    result = find(mask, len(mask) % 5 + 4) if len(mask) < 260 else None
+    if result is None:
+        result = []
+        left = set(mask)
+        while left:
+            p = min(sorted(left), key=lambda q: sum(g <= left for _, g in options[q]))
+            match = next(((k, g) for k, g in options[p] if g <= left), None)
+            name, group = match or ('+', frozenset([p]))
+            left -= group
+            result.append((name, group))
+    pieces = [(k, set(g)) for k, g in result if k != '+']
+    extras = set().union(*(g for k, g in result if k == '+')) if any(k == '+' for k, _ in result) else set()
+    extras = {p for k, g in result if k == '+' for p in g}
+    while extras:
+        group = {min(extras)}
+        extras -= group
+        while len(group) < 4:
+            neighbors = {(x + a, y + b) for x, y in group for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))} & extras
+            if not neighbors:
+                break
+            group.add(min(neighbors))
+            extras -= group
+        pieces.append(('+', group))
+    cover = set().union(*(g for _, g in pieces))
+    assert cover == set(mask), 'partition does not cover the mask'
+    assert sum(len(g) for _, g in pieces) == len(mask), 'partition overlaps'
+    for _, group in pieces:
+        assert connected(group), 'piece is not connected'
+    return pieces
 
 
-def normalize(cells):
-    mx = min(x for x, _ in cells)
-    my = min(y for _, y in cells)
-    return sorted((x - mx, y - my) for x, y in cells)
+def fix_sizes(pieces, minimum=4):
+    """Merge too-small leftovers into an adjacent piece (never above 10 cells)."""
+    pieces = [set(p) for p in pieces]
+    changed = True
+    while changed:
+        changed = False
+        for piece in sorted(pieces, key=len):
+            if len(piece) >= minimum:
+                continue
+            best, best_size = None, 10 ** 9
+            for other in pieces:
+                if other is piece:
+                    continue
+                if len(other) + len(piece) > 10:
+                    continue
+                if any((x + dx, y + dy) in other for x, y in piece for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                    if len(other) < best_size:
+                        best, best_size = other, len(other)
+            if best is not None:
+                best |= piece
+                pieces.remove(piece)
+                changed = True
+                break
+    return pieces
 
 
-def stage_from(look, pose, big, seed, pro):
-    scale = POSE_SPEC[pose]
-    cells, (w, h) = catpaint.mask(look, pose, big, seed, scale)
-    pieces = fix_sizes(partition(cells, seed * 7919 + pose, PIECE_SIZES[pose]))
+def stage_from(look, pose, big, seed, target):
+    lo, hi = target
+    scale = POSE_SCALE[pose]
+    best = None
+    for _ in range(12):
+        cells, (w, h), (ox, oy) = catart.mask(look, pose, big, seed, scale)
+        pieces = fix_sizes([group for _, group in partition(cells, seed * 7919 + pose)])
+        best = (scale, cells, (w, h), (ox, oy), pieces)
+        if lo <= len(pieces) <= hi:
+            break
+        scale *= 1.08 if len(pieces) < lo else .92
+        scale = max(.80, min(1.45, scale))
+    scale, cells, (w, h), (ox, oy), pieces = best
     if len(pieces) < 6:
         raise RuntimeError(f'too few pieces {len(pieces)}')
     rng = random.Random(seed * 104729 + pose)
-    solution = []
-    for i, piece in enumerate(pieces):
-        if len(piece) < 4:
-            raise RuntimeError(f'piece too small: {len(piece)}')
-        label = LABELS[i % 26]
-        solution.append([label, [[x, y] for x, y in piece]])
-    w, h, palette, pixels = catpaint.art(look, pose, 4, big, seed, scale)
-    iw, ih, ipal, image = catpaint.image(look, pose, 6, big, seed, scale)
+    rng.shuffle(pieces)
+    solution = [[LABELS[i % 26], sorted([list(p) for p in piece], key=lambda q: (q[1], q[0]))]
+                for i, piece in enumerate(pieces)]
+    w, h, palette, pixels = catart.art(look, pose, 4, big, seed, scale)
+    iw, ih, ipal, image = catart.image(look, pose, w, h, ox, oy, scale, 6, big, seed)
     return dict(w=w, h=h, palette=palette, pixels=pixels, solution=solution,
                 image=image, imagePalette=ipal, seed=seed)
 
 
-def make_stage(species_id, pose, big, pro):
-    look = LOOKS[SPECIES_BY_ID[species_id]['look']]
-    data = stage_from(look, pose, big, SPECIES_INDEX[species_id] * 31 + pose + 1, pro)
-    data.update(id=f'{species_id}-{pose}', species=species_id, pose=pose, pro=pro, big=big,
-                coat='classic')
-    return data
-
-
-SPECIES_BY_ID = {s['id']: s for s in SPECIES}
-SPECIES_INDEX = {s['id']: i for i, s in enumerate(SPECIES)}
-
-
 # ------------------------------------------------------------- pentomino
-SHAPES = dict(F=['.##', '##.', '.#.'], I=['#####'], L=['#...', '####'],
-              N=['##..', '.###'], P=['##', '##', '#.'], T=['###', '.#.', '.#.'],
-              U=['#.#', '###'], V=['#..', '#..', '###'], W=['#..', '##.', '.##'],
-              X=['.#.', '###', '.#.'], Y=['.#..', '####'], Z=['##.', '.#.', '.##'])
-
-
-def variants(cells):
-    out = set()
-    for swap in (0, 1):
-        for sx in (-1, 1):
-            for sy in (-1, 1):
-                out.add(tuple(normalize([(sx * y, sy * x) if swap else (sx * x, sy * y) for x, y in cells])))
-    return out
-
-
-PATTERNS = {k: variants([(x, y) for y, line in enumerate(rows) for x, c in enumerate(line) if c == '#'])
-            for k, rows in SHAPES.items()}
+PENT_PATTERNS = form_map(dict(
+    F=['.##', '##.', '.#.'], I=['#####'], L=['#...', '####'], N=['##..', '.###'],
+    P=['##', '##', '#.'], T=['###', '.#.', '.#.'], U=['#.#', '###'], V=['#..', '#..', '###'],
+    W=['#..', '##.', '.##'], X=['.#.', '###', '.#.'], Y=['.#..', '####'], Z=['##.', '.#.', '.##'],
+))
 
 
 def pentomino_board(w, h, seed=0):
-    rows = {}
-    covers = {}
-    for i, (label, forms) in enumerate(PATTERNS.items()):
+    rows, covers = {}, {}
+    for i, (label, forms) in enumerate(PENT_PATTERNS.items()):
         for form in sorted(forms):
             fw = max(x for x, _ in form) + 1
             fh = max(y for _, y in form) + 1
@@ -257,7 +293,7 @@ def pentomino_board(w, h, seed=0):
                     coords = [(x + ox, y + oy) for x, y in form]
                     cols = [x + y * w for x, y in coords] + [w * h + i]
                     rows[len(rows)] = (label, coords, cols)
-    for row, (label, coords, cols) in rows.items():
+    for row, (_, _, cols) in rows.items():
         for c in cols:
             covers.setdefault(c, set()).add(row)
 
@@ -296,77 +332,365 @@ def pentomino_board(w, h, seed=0):
                 solution=solution, seed=seed)
 
 
+def _trim_to(cells, target, seed):
+    """Shave a silhouette down to `target` cells, keeping it one solid mass."""
+    cells = set(cells)
+    rng = random.Random(seed)
+    cx = sum(x for x, _ in cells) / len(cells)
+    cy = sum(y for _, y in cells) / len(cells)
+    while len(cells) > target:
+        rim = []
+        for (x, y) in cells:
+            touch = sum((x + a, y + b) in cells for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            if touch <= 2:
+                rim.append((touch, -(abs(x - cx) + abs(y - cy)), rng.random(), x, y))
+        if not rim:
+            rim = [(3, 0, rng.random(), x, y) for x, y in cells]
+        rim.sort()
+        removed = False
+        for _, _, _, x, y in rim[:8]:
+            rest = cells - {(x, y)}
+            if connected(rest):
+                cells = rest
+                removed = True
+                break
+        if not removed:
+            return None
+    return cells
+
+
+def _tile_exact(cells, w, h):
+    """Exact cover of `cells` by the twelve pentominoes, one each."""
+    cells = set(cells)
+    rows, covers = {}, {}
+    for i, (label, forms) in enumerate(PENT_PATTERNS.items()):
+        for form in sorted(forms):
+            for x, y in sorted(cells):
+                coords = [(x + a, y + b) for a, b in form]
+                if all(c in cells for c in coords):
+                    cols = [c[0] + c[1] * w for c in coords] + [w * h + i]
+                    rows[len(rows)] = (label, coords, cols)
+    for row, (_, _, cols) in rows.items():
+        for c in cols:
+            covers.setdefault(c, set()).add(row)
+
+    def go():
+        if not covers:
+            return []
+        col = min(covers, key=lambda c: (len(covers[c]), c))
+        for row in sorted(covers[col]):
+            removed = []
+            for j in rows[row][2]:
+                group = covers.pop(j)
+                removed.append((j, group))
+                for r in group:
+                    for k in rows[r][2]:
+                        if k in covers:
+                            covers[k].discard(r)
+            result = go()
+            if result is not None:
+                return [row] + result
+            for j, group in reversed(removed):
+                covers[j] = group
+                for r in group:
+                    for k in rows[r][2]:
+                        if k in covers:
+                            covers[k].add(r)
+        return None
+
+    result = go()
+    if result is None:
+        return None
+    return [[rows[r][0], [list(c) for c in rows[r][1]]] for r in result]
+
+
+def _tile_full(cells, w, h, budget=6000):
+    """Exact cover of a 60-cell cat by the twelve pentominoes."""
+    cells = set(cells)
+    rows, cover = {}, {}
+    for i, (label, forms) in enumerate(PENT_PATTERNS.items()):
+        for form in sorted(forms):
+            for x, y in sorted(cells):
+                coords = [(x + a, y + b) for a, b in form]
+                if all(c in cells for c in coords):
+                    rows[len(rows)] = (label, i, coords)
+    for r, (_, _, coords) in rows.items():
+        for c in coords:
+            cover.setdefault(c, set()).add(r)
+        cover.setdefault(('P', rows[r][1]), set()).add(r)
+    used, taken, nodes = set(), {}, [0]
+
+    def go():
+        nodes[0] += 1
+        if nodes[0] > budget:
+            return None
+        if len(used) == 12:
+            return []
+        best, bestn = None, 99
+        for col, rs in cover.items():
+            if isinstance(col, tuple):
+                if col[1] in {rows[r][1] for r in used}:
+                    continue
+            elif col in taken:
+                continue
+            n = 0
+            for r in rs:
+                if r in used:
+                    continue
+                if any(c in taken for c in rows[r][2]):
+                    continue
+                n += 1
+                if n >= bestn:
+                    break
+            if n == 0:
+                return None
+            if n < bestn:
+                bestn, best = n, col
+            if n == 1:
+                break
+        if best is None:
+            return []
+        for r in sorted(cover[best]):
+            if r in used:
+                continue
+            coords = rows[r][2]
+            if any(c in taken for c in coords):
+                continue
+            used.add(r)
+            for c in coords:
+                taken[c] = r
+            res = go()
+            if res is not None:
+                return [r] + res
+            for c in coords:
+                del taken[c]
+            used.discard(r)
+        return None
+
+    res = go()
+    if res is None:
+        return None
+    return [[rows[r][0], [list(c) for c in rows[r][2]]] for r in res]
+
+
+def _place_inside(cells, seed, tries=4000):
+    """Place the twelve pentominoes inside the silhouette (a little slack)."""
+    cells = set(cells)
+    rng = random.Random(seed)
+    labels = list(PENT_PATTERNS)
+    places = {}
+    for label, forms in PENT_PATTERNS.items():
+        opts = []
+        for form in forms:
+            for x, y in sorted(cells):
+                coords = frozenset((x + a, y + b) for a, b in form)
+                if coords <= cells:
+                    opts.append(coords)
+        places[label] = opts
+    for _ in range(tries):
+        used, chosen = set(), []
+        order = labels[:]
+        rng.shuffle(order)
+        order.sort(key=lambda L: len(places[L]) + rng.random() * 3)
+        for label in order:
+            opts = [c for c in places[label] if not (c & used)]
+            if not opts:
+                break
+            choice = rng.choice(opts)
+            used |= choice
+            chosen.append((label, choice))
+        if len(chosen) == 12:
+            return chosen
+    return None
+
+
+def _has_hole(cells):
+    cells = set(cells)
+    minx = min(x for x, _ in cells); maxx = max(x for x, _ in cells)
+    miny = min(y for _, y in cells); maxy = max(y for _, y in cells)
+    outside, stack = set(), [(minx - 1, miny - 1)]
+    while stack:
+        x, y = stack.pop()
+        if (x, y) in cells or (x, y) in outside:
+            continue
+        if x < minx - 1 or x > maxx + 1 or y < miny - 1 or y > maxy + 1:
+            continue
+        outside.add((x, y))
+        stack.extend([(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)])
+    total = (maxx - minx + 3) * (maxy - miny + 3)
+    return total - len(outside) - len(cells) > 0
+
+
+def _board(look, pose, big, seed, scale, ox, oy, covered, solution):
+    """Pack the puzzle pixels and the illustration sprite for a board."""
+    minx = min(x for x, _ in covered)
+    miny = min(y for _, y in covered)
+    flat = {(x - minx, y - miny) for x, y in covered}
+    bw = max(x for x, _ in flat) + 1
+    bh = max(y for _, y in flat) + 1
+    _, _, palette, pixels = catart.art(look, pose, 4, big, seed, scale)
+    new_pixels = [[x - minx, y - miny, ink] for x, y, ink in pixels if (x, y) in covered]
+    iw, ih, ipal, image = catart.image(look, pose, bw, bh, ox + minx, oy + miny,
+                                       scale, 6, big, seed)
+    return dict(id=f'pent-cat-{look["pattern"]}-{pose}', challenge=None, species=None,
+                pose=pose, w=bw, h=bh, palette=palette, pixels=new_pixels,
+                solution=solution, seed=seed, image=image, imagePalette=ipal,
+                catBoard=True)
+
+
+def cat_board(look, pose, big, seed):
+    """A 60-cell cat silhouette that can be tiled by the 12 pentominoes."""
+    candidates = []
+    for s in range(95, 137, 2):
+        scale = s / 100
+        cells, (w, h), (ox, oy) = catart.mask(look, pose, big, seed, scale)
+        candidates.append((scale, cells, ox, oy))
+    # 1) a silhouette of exactly sixty cells, tiled completely
+    for scale, cells, ox, oy in candidates:
+        if len(cells) != 60:
+            continue
+        minx = min(x for x, _ in cells)
+        miny = min(y for _, y in cells)
+        flat = {(x - minx, y - miny) for x, y in cells}
+        bw = max(x for x, _ in flat) + 1
+        bh = max(y for _, y in flat) + 1
+        if _has_hole(flat) or not connected(flat):
+            continue
+        solution = _tile_full(flat, bw, bh)
+        if solution:
+            return _board(look, pose, big, seed, scale, ox, oy, cells, solution)
+    # 2) twelve pieces fitted inside a slightly larger silhouette
+    for scale, cells, ox, oy in candidates:
+        if not (61 <= len(cells) <= 82):
+            continue
+        placed = _place_inside(cells, seed + int(scale * 100))
+        if not placed:
+            continue
+        covered = set().union(*(c for _, c in placed))
+        if _has_hole(covered) or not connected(covered):
+            continue
+        minx = min(x for x, _ in covered)
+        miny = min(y for _, y in covered)
+        solution = [[label, sorted([[x - minx, y - miny] for x, y in coords], key=lambda q: (q[1], q[0]))]
+                    for label, coords in placed]
+        return _board(look, pose, big, seed, scale, ox, oy, covered, solution)
+    return None
+
+
 # ------------------------------------------------------------------ main
+SPECIES_BY_ID = {s['id']: s for s in SPECIES}
+SPECIES_INDEX = {s['id']: i for i, s in enumerate(SPECIES)}
+
+
 def main():
-    stages = []
-    breeds = []
+    stages, breeds = [], []
     for order, (species_id, free) in enumerate(PLAYABLE):
         info = BREED_INFO[species_id]
-        breed = dict(species=species_id, order=order, free=free, nameJa=info[0], nameEn=info[1],
-                     flag=info[2], country=[info[3], info[4]], size=[info[5], info[6]],
-                     coat=[info[7], info[8]], pattern=[info[9], info[10]], history=[info[11], info[12]],
-                     work=[info[13], info[14]], height=info[15], weight=info[16],
-                     poses=[list(p) for p in POSES])
-        breeds.append(breed)
-        for pose in range(5):
-            stages.append(make_stage(species_id, pose, False, not free))
-    for pair in BIG:
-        for species_id in pair:
-            info = BREED_INFO[species_id]
-            if not any(b['species'] == species_id for b in breeds):
-                breeds.append(dict(species=species_id, order=len(breeds), free=False, nameJa=info[0],
-                                   nameEn=info[1], flag=info[2], country=[info[3], info[4]],
-                                   size=[info[5], info[6]], coat=[info[7], info[8]],
-                                   pattern=[info[9], info[10]], history=[info[11], info[12]],
-                                   work=[info[13], info[14]], height=info[15], weight=info[16],
-                                   poses=[list(p) for p in POSES], big=True))
-            data = make_stage(species_id, 1, True, True)
-            data['id'] = f'{species_id}-big'
-            data['pose'] = 1
-            data['challenge'] = f'{info[1]}'
+        breeds.append(dict(species=species_id, order=order, free=free, nameJa=info[0], nameEn=info[1],
+                           flag=info[2], country=[info[3], info[4]], size=[info[5], info[6]],
+                           coat=[info[7], info[8]], pattern=[info[9], info[10]], history=[info[11], info[12]],
+                           work=[info[13], info[14]], height=info[15], weight=info[16],
+                           poses=[list(p) for p in POSES]))
+        look = LOOKS[SPECIES_BY_ID[species_id]['look']]
+        seed = SPECIES_INDEX[species_id] * 31 + 1
+        for pose in range(len(POSES)):
+            data = stage_from(look, pose, False, seed + pose, (16, 22))
+            data.update(id=f'{species_id}-{pose}', species=species_id, pose=pose, pro=not free, big=False)
             stages.append(data)
+    for species_id in BIG:
+        info = BREED_INFO[species_id]
+        look = LOOKS[SPECIES_BY_ID[species_id]['look']]
+        breeds.append(dict(species=species_id, order=len(breeds), free=False, nameJa=info[0],
+                           nameEn=info[1], flag=info[2], country=[info[3], info[4]],
+                           size=[info[5], info[6]], coat=[info[7], info[8]],
+                           pattern=[info[9], info[10]], history=[info[11], info[12]],
+                           work=[info[13], info[14]], height=info[15], weight=info[16],
+                           poses=[list(p) for p in POSES], big=True))
+        data = stage_from(look, 1, True, SPECIES_INDEX[species_id] * 31 + 2, (24, 34))
+        data.update(id=f'{species_id}-big', species=species_id, pose=1, pro=True, big=True)
+        stages.append(data)
 
-    pent = [pentomino_board(10, 6), pentomino_board(12, 5), pentomino_board(15, 4)]
-    for i, p in enumerate(pent):
+    rectangles = [pentomino_board(10, 6), pentomino_board(12, 5), pentomino_board(15, 4)]
+    for i, p in enumerate(rectangles):
         p['pro'] = i > 0
-    stages.extend(pent)
+    stages.extend(rectangles)
 
-    # ---- data/species.js: catalogue entries with book sprites
+    boards = []
+    for species_id, first_pose in [('mike', 0), ('chatora', 1), ('kuro', 2), ('shiro', 3),
+                                   ('hachiware', 5), ('sabatora', 6), ('kijitora', 7),
+                                   ('tiger', 1), ('puma', 1), ('jaguar', 1), ('snow_leopard', 1),
+                                   ('cheetah', 1), ('gure', 1), ('cream', 1), ('shamu', 4),
+                                   ('sabatora', 6), ('sabi', 2)]:
+        look = LOOKS[SPECIES_BY_ID[species_id]['look']]
+        board = None
+        for pose in [first_pose] + [p for p in range(len(POSES)) if p != first_pose]:
+            board = cat_board(look, pose, species_id in BIG, SPECIES_INDEX[species_id] * 17 + pose)
+            if board:
+                break
+        if not board:
+            print('  no 60-cell board for', species_id)
+            continue
+        board['id'] = f'pent-cat-{species_id}'
+        board['challenge'] = None
+        board['catBoard'] = True
+        board['species'] = species_id
+        board['pro'] = len(boards) > 2
+        boards.append(board)
+    boards = boards[:12]
+    stages.extend(boards)
+
+    # ---- data/species.js: 46 shared sprites, one per coat look
+    sprites = {}
+    for i, (key, look) in enumerate(LOOKS.items()):
+        big = bool(look.get('big'))
+        cells, (w, h), (ox, oy) = catart.mask(look, 0, big, i * 13 + 5, 1.06)
+        W, H, pal, rows = (lambda t: (t[0], t[1], t[2], t[3]))(
+            catart.image(look, 0, w, h, ox, oy, 1.06, 6, big, i * 13 + 5))
+        sprites[key] = dict(w=W, h=H, palette=pal, rows=rows)
+
+    region_flags = {'jp': '🇯🇵', 'asia': '🌏', 'europe': '🇪🇺', 'north_america': '🇺🇸',
+                    'south_america': '🌎', 'africa': '🌍', 'middle_east': '🕌',
+                    'oceania': '🌊', 'eurasia': '🌍', 'worldwide': '🌐'}
     catalogue = []
     for i, sp in enumerate(SPECIES):
-        look = LOOKS[sp['look']]
-        big = sp['family'] == 'big'
-        seed = i * 17 + 3
-        scale = 0.95 if not big else 1.0
-        img_w, img_h, pal, img = catpaint.image(look, 0, 5, big, seed, scale)
         origin = DETAIL[sp['id']][0:2]
         fact = DETAIL[sp['id']][2:4]
+        sprite = sprites[sp['look']]
+        flag = BREED_INFO[sp['id']][2] if sp['id'] in BREED_INFO else region_flags.get(sp['region'], '🌐')
         catalogue.append(dict(id=sp['id'], ja=sp['ja'], en=sp['en'], family=sp['family'],
                               look=sp['look'], trait=sp['trait'], region=sp['region'],
                               rarity=sp['rarity'], origin=list(origin), fact=list(fact),
-                              sprite=img, spritePalette=pal, spriteW=img_w, spriteH=img_h,
-                              big=big))
+                              flag=flag, spriteW=sprite['w'], spriteH=sprite['h'],
+                              big=sp['family'] == 'big'))
 
-    ROOT.joinpath('data/stages.js').write_text(
+    (ROOT / 'data/stages.js').write_text(
         '// GENERATED by gen/build_data.py — do not edit by hand.\n'
         'export const POSES = ' + json.dumps(POSES, ensure_ascii=False) + ';\n'
         'export const STAGES = ' + json.dumps(stages, ensure_ascii=False, separators=(',', ':')) + ';\n')
-    ROOT.joinpath('data/breeds.js').write_text(
+    (ROOT / 'data/breeds.js').write_text(
         '// GENERATED by gen/build_data.py — do not edit by hand.\n'
         'export const BREEDS = ' + json.dumps(breeds, ensure_ascii=False, separators=(',', ':')) + ';\n')
-    ROOT.joinpath('data/species.js').write_text(
+    (ROOT / 'data/species.js').write_text(
         '// GENERATED by gen/build_data.py — do not edit by hand.\n'
         'export const LOOKS = ' + json.dumps(LOOKS, ensure_ascii=False, separators=(',', ':')) + ';\n'
         'export const REGIONS = ' + json.dumps({k: list(v) for k, v in REGIONS.items()}, ensure_ascii=False) + ';\n'
-        'export const SPECIES = ' + json.dumps(catalogue, ensure_ascii=False, separators=(',', ':')) + ';\n')
+        'export const SPRITES = ' + json.dumps(sprites, ensure_ascii=False, separators=(',', ':')) + ';\n'
+        'export const SPECIES = ' + json.dumps(catalogue, ensure_ascii=False, separators=(',', ':')) + ';\n'
+        'for (const entry of SPECIES) {\n'
+        '  const sprite = SPRITES[entry.look];\n'
+        '  entry.sprite = sprite.rows;\n'
+        '  entry.spritePalette = sprite.palette;\n'
+        '}\n')
 
-    counts = [sum(1 for s in stages if s.get('pose') == p and not s.get('challenge')) for p in range(5)]
-    print(f'{len(stages)} stages ({len(stages) - len(pent)} cat + {len(pent)} pentomino), '
-          f'{sum(1 for s in stages if s.get("big"))} big-cat, {len(breeds)} playable breeds')
-    print('poses:', counts)
-    print('stage sizes:', sorted({(s['w'], s['h']) for s in stages if 'challenge' not in s})[:8], '...')
-    for p in (ROOT / 'data').glob('*.js'):
-        print(p.name, f'{p.stat().st_size / 1024:.0f} KB')
+    counts = [sum(1 for s in stages if s.get('pose') == p and s.get('species') and not s.get('big')
+                  and s['id'].split('-')[-1].isdigit()) for p in range(len(POSES))]
+    print(f'{len(stages)} stages: {sum(1 for s in stages if s.get("species") and not s.get("big") and s["id"].split("-")[-1].isdigit())} cat '
+          f'+ {sum(1 for s in stages if s.get("big"))} big + {len(rectangles)} rectangles + {len(boards)} cat boards')
+    print('poses:', counts, 'breeds:', len(breeds))
+    print('cells per stage:', min(len(s['pixels']) for s in stages if s.get('species')),
+          '-', max(len(s['pixels']) for s in stages if s.get('species')))
+    for path in sorted((ROOT / 'data').glob('*.js')):
+        print(path.name, f'{path.stat().st_size / 1024:.0f} KB')
 
 
 if __name__ == '__main__':

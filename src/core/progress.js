@@ -1,4 +1,4 @@
-/** Unlock rules, the 130-entry book, daily puzzle and quiz. */
+/** Unlock rules, the 130-entry book, world map, badges, daily puzzle and quiz. */
 import { STAGES, POSES } from '../../data/stages.js';
 import { BREEDS } from '../../data/breeds.js';
 import { SPECIES, LOOKS, REGIONS } from '../../data/species.js';
@@ -6,29 +6,33 @@ import { CONFIG } from '../config.js';
 
 export { STAGES, POSES, BREEDS, SPECIES, LOOKS, REGIONS };
 
-export const CAT_STAGES = STAGES.filter((s) => !s.challenge);
-export const PENT_STAGES = STAGES.filter((s) => s.challenge && /×/.test(s.challenge));
+export const CAT_STAGES = STAGES.filter((s) => s.species && !s.challenge && !s.catBoard);
+export const HOUSE_STAGES = CAT_STAGES.filter((s) => !s.big);
 export const BIG_STAGES = STAGES.filter((s) => s.big);
+export const PENT_STAGES = STAGES.filter((s) => s.challenge && /×/.test(s.challenge));
+export const CAT_BOARDS = STAGES.filter((s) => s.catBoard);
+export const BOARD_STAGES = [...PENT_STAGES, ...CAT_BOARDS];
 export const byId = new Map(STAGES.map((s) => [s.id, s]));
 export const breedOf = new Map(BREEDS.map((b) => [b.species, b]));
 export const speciesOf = new Map(SPECIES.map((s) => [s.id, s]));
 
-export const POSE_KEYS = ['poseSit', 'poseStand', 'poseLoaf', 'poseWalk', 'poseStretch'];
+export const POSE_KEYS = ['poseSit', 'poseStand', 'poseLoaf', 'poseWalk', 'poseStretch',
+  'poseSleep', 'poseJump', 'posePounce'];
 
 export function poseName(pose) {
   return POSE_KEYS[pose] || POSE_KEYS[0];
 }
 
 export function stagesFor(species) {
-  return STAGES.filter((s) => s.species === species && s.challenge !== undefined && !s.big);
+  return HOUSE_STAGES.filter((s) => s.species === species);
 }
 
 export function bigStage(species) {
-  return STAGES.find((s) => s.species === species &&s.big);
+  return STAGES.find((s) => s.species === species && s.big);
 }
 
 export function breedStages(species) {
-  return STAGES.filter((s) => s.species === species && !s.challenge);
+  return CAT_STAGES.filter((s) => s.species === species);
 }
 
 export function isPro(stage) {
@@ -37,8 +41,7 @@ export function isPro(stage) {
 
 export function stageOpen(stage, save) {
   if (!stage) return false;
-  if (stage.challenge && /×/.test(stage.challenge)) return stage.pro ? save.pro : true;
-  return stage.pro ? save.pro : true;
+  return stage.pro ? Boolean(save.pro) : true;
 }
 
 export function isCleared(save, id) {
@@ -46,7 +49,7 @@ export function isCleared(save, id) {
 }
 
 export function clearedCount(save) {
-  return Object.keys(save.clears).filter((id) => CAT_STAGES.some((s) => s.id === id)).length;
+  return HOUSE_STAGES.filter((s) => save.clears[s.id]).length;
 }
 
 /** Species become known when a stage of the same coat look is cleared. */
@@ -82,12 +85,12 @@ export function collectionStats(save) {
   const cats = new Set(cleared.map((s) => s.species));
   return {
     poses: poses.size,
-    posesTotal: STAGES.filter((s) => s.species && !/×/.test(s.challenge || '')).length,
+    posesTotal: CAT_STAGES.length,
     cats: cats.size,
     catsTotal: BREEDS.length,
     cleared: cleared.length,
     total: CAT_STAGES.length,
-    percent: Math.round((cleared.length * 100) / CAT_STAGES.length),
+    percent: CAT_STAGES.length ? Math.round((cleared.length * 100) / CAT_STAGES.length) : 0,
   };
 }
 
@@ -102,13 +105,110 @@ export function parkCats(save) {
   return BREEDS.filter((b) => breedStages(b.species).some((s) => save.clears[s.id]));
 }
 
+/* ------------------------------------------------------------------ map */
+export const REGION_ICONS = {
+  jp: '🗾', asia: '🌏', eurasia: '🌍', europe: '🏰', middle_east: '🕌', africa: '🌍',
+  north_america: '🗽', south_america: '🌎', oceania: '🏝', worldwide: '🌐',
+};
+/** Regions in visiting order, each with the cats that live there. */
+export function worldRegions(save) {
+  const found = new Set(discoveredSpecies(save));
+  const order = ['jp', 'asia', 'eurasia', 'europe', 'middle_east', 'africa',
+    'north_america', 'south_america', 'oceania', 'worldwide'];
+  const out = [];
+  for (const id of order) {
+    const list = SPECIES.filter((sp) => sp.region === id);
+    if (!list.length) continue;
+    const label = REGIONS[id] || [id, id];
+    out.push({
+      id,
+      label,
+      icon: REGION_ICONS[id] || '📍',
+      total: list.length,
+      found: list.filter((sp) => found.has(sp.id)).length,
+      flags: [...new Set(list.map((sp) => sp.flag))].slice(0, 8),
+      species: list,
+      cleared: list.some((sp) => found.has(sp.id)),
+    });
+  }
+  return out;
+}
+
+export function mapProgress(save) {
+  const regions = worldRegions(save);
+  return {
+    regions,
+    visited: regions.filter((r) => r.found > 0).length,
+    total: regions.length,
+    species: regions.reduce((n, r) => n + r.found, 0),
+    speciesTotal: SPECIES.length,
+  };
+}
+
+/* ----------------------------------------------------------- challenges */
+export function challengeGroups(save) {
+  const big = BIG_STAGES.map((s) => ({
+    stage: s, done: Boolean(save.clears[s.id]),
+    breed: breedOf.get(s.species),
+  }));
+  const breeds = BREEDS.filter((b) => !b.big).map((b) => {
+    const list = breedStages(b.species);
+    return { breed: b, done: list.filter((s) => save.clears[s.id]).length, total: list.length };
+  });
+  const boards = BOARD_STAGES.map((s) => ({
+    stage: s, done: Boolean(save.clears[s.id]),
+    solutions: (save.solutions[s.id] || []).length,
+  }));
+  return { big, breeds, boards };
+}
+
+/* ------------------------------------------------------------ achievements */
+const has = (save, id) => Boolean(save.clears[id]);
+
+export const ACHIEVEMENTS = [
+  { id: 'first', icon: '🐾', key: 'achFirst', test: (s) => clearedCount(s) >= 1 },
+  { id: 'ten', icon: '🌱', key: 'achTen', test: (s) => clearedCount(s) >= 10 },
+  { id: 'fifty', icon: '🌿', key: 'achFifty', test: (s) => clearedCount(s) >= 50 },
+  { id: 'hundred', icon: '🌳', key: 'achHundred', test: (s) => clearedCount(s) >= 100 },
+  { id: 'poses8', icon: '🎭', key: 'achPoses', test: (s) => poseProgress(s).every((p) => p.done > 0) },
+  { id: 'breed', icon: '👑', key: 'achBreed', test: (s) => BREEDS.some((b) => {
+    const list = breedStages(b.species);
+    return list.length > 0 && list.every((x) => s.clears[x.id]);
+  }) },
+  { id: 'big', icon: '🦁', key: 'achBig', test: (s) => BIG_STAGES.some((x) => s.clears[x.id]) },
+  { id: 'book25', icon: '📖', key: 'achBook', test: (s) => discoveredSpecies(s).length >= 25 },
+  { id: 'board', icon: '🧩', key: 'achBoard', test: (s) => BOARD_STAGES.some((x) => s.clears[x.id]) },
+  { id: 'solutions', win: 2, icon: '🔁', key: 'achSolutions',
+    test: (s) => Object.values(s.solutions).some((list) => Array.isArray(list) && list.length >= 3) },
+  { id: 'daily', icon: '☀️', key: 'achDaily', test: (s) => dailyStage(s).done },
+  { id: 'quiz', icon: '❓', key: 'achQuiz', test: (s) => (s.quiz?.correct || 0) >= 10 },
+  { id: 'pro', icon: '💎', key: 'achPro', test: (s) => Boolean(s.pro) },
+];
+
+export function achievements(save) {
+  return ACHIEVEMENTS.map((a) => ({ ...a, done: Boolean(a.test(save)) }));
+}
+
+export function achievementCount(save) {
+  const list = achievements(save);
+  return { done: list.filter((a) => a.done).length, total: list.length };
+}
+
+/* --------------------------------------------------------------- daily */
 export function dailyStage(save, date = new Date()) {
   const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
-  const pool = CAT_STAGES.filter((s) => !s.pro);
+  const pool = HOUSE_STAGES.filter((s) => !s.pro);
   const stage = pool[Math.abs(day) % pool.length];
   return { stage, key: date.toISOString().slice(0, 10), done: Boolean(save.clears[stage.id]) };
 }
 
+/* ---------------------------------------------------------------- last */
+export function lastStage(save) {
+  if (save.last && byId.has(save.last)) return byId.get(save.last);
+  return STAGES.find((s) => s.id === 'mike-0');
+}
+
+/* ---------------------------------------------------------------- quiz */
 const QUIZ_VARIANTS = ['quizName', 'quizOrigin', 'quizTrait', 'quizSilhouette'];
 
 export function quizQuestion(save, index, langIndex) {

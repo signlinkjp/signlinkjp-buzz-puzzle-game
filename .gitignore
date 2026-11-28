@@ -6,3 +6,5 @@ ios/App/App.xcodeproj/xcuserdata/
 .DS_Store
 build/
 *.log
+
+gen/__pycache__/

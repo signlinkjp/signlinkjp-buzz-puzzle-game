@@ -148,55 +148,20 @@ export function drawBoard(canvas, game, { showDone = true } = {}) {
     p.cells.forEach(([a, b]) => occupied.set(p.at[0] + a + ',' + (p.at[1] + b), i));
   });
 
-  // 1) empty slots
+  // 1) a pale picture of the whole cat under the empty slots, so the goal
+  //    is visible at a glance (the placed pieces will cover their part)
+  if (!game.done && stage.image) {
+    ctx.save();
+    ctx.globalAlpha = 0.50;
+    drawGhostImage(ctx, stage, x0, y0, cell);
+    ctx.restore();
+  }
+  // a faint grid over the empty part only, so the silhouette stays soft
+  ctx.strokeStyle = 'rgba(120,96,82,.13)';
+  ctx.lineWidth = 0.6;
   for (const [x, y] of stage.pixels) {
     if (occupied.has(x + ',' + y)) continue;
-    const left = x0 + x * cell;
-    const top = y0 + y * cell;
-    ctx.fillStyle = 'rgba(255,251,242,.16)';
-    ctx.fillRect(left, top, cell + 0.4, cell + 0.4);
-    ctx.strokeStyle = 'rgba(120,95,80,.20)';
-    ctx.lineWidth = 0.6;
-    ctx.strokeRect(left + 0.7, top + 0.7, cell - 1.4, cell - 1.4);
-    ctx.strokeStyle = 'rgba(255,255,255,.40)';
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(left + 2, top + cell - 2);
-    ctx.lineTo(left + 2, top + 2);
-    ctx.lineTo(left + cell - 2, top + 2);
-    ctx.stroke();
-  }
-
-  // 2) the finished cat, ghosted under the empty slots, so the goal is visible
-  if (!game.done && stage.image) {
-    for (const [x, y] of stage.pixels) {
-      if (occupied.has(x + ',' + y)) continue;
-      ctx.fillStyle = 'rgba(108,104,116,.26)';
-      ctx.fillRect(x0 + x * cell + 0.5, y0 + y * cell + 0.5, cell - 1, cell - 1);
-      if (stage.palette && cell === 0) continue;
-      const left = x0 + x * cell;
-      const top = y0 + y * cell;
-      ctx.fillStyle = 'rgba(247,249,253,.5)';
-      ctx.fillRect(left + 2, top + 2, cell - 4, cell - 4);
-    }
-    // a soft contour so a pale cat still reads as a shape
-    const filled = new Set(stage.pixels.map(([x, y]) => x + ',' + y));
-    ctx.beginPath();
-    for (const [x, y] of stage.pixels) {
-      if (occupied.has(x + ',' + y)) continue;
-      const left = x0 + x * cell;
-      const top = y0 + y * cell;
-      for (const [dx, dy, ax, ay, bx, by] of [
-        [-1, 0, 0, 0, 0, 1], [1, 0, 1, 0, 1, 1], [0, -1, 0, 0, 1, 0], [0, 1, 0, 1, 1, 1],
-      ]) {
-        if (filled.has(x + dx + ',' + (y + dy))) continue;
-        ctx.moveTo(left + ax * cell, top + ay * cell);
-        ctx.lineTo(left + bx * cell, top + by * cell);
-      }
-    }
-    ctx.strokeStyle = 'rgba(86,80,96,.42)';
-    ctx.lineWidth = Math.max(1.2, cell * 0.055);
-    ctx.stroke();
+    ctx.strokeRect(x0 + x * cell + 0.4, y0 + y * cell + 0.4, cell - 0.8, cell - 0.8);
   }
 
   // 3) placed pieces, drawn from their own ink
@@ -242,7 +207,7 @@ export function drawBoard(canvas, game, { showDone = true } = {}) {
     const [hx, hy] = game.hover;
     const cells = piece.cells.map(([a, b]) => [hx + a, hy + b]);
     const reserved = new Map();
-    overlay(ctx, game, cells, canPlace(game, game.selected, hx, hy), false);
+    overlay(ctx, game, cells, canPlace(game, game.selected, hx, hy), true);
   }
 
   if (game.done && showDone && stage.image) {
@@ -279,6 +244,33 @@ function canPlace(game, index, x, y) {
 }
 
 const imageCache = new Map();
+const ghostCache = new Map();
+
+/** A flat grey copy of the sprite: the goal reads clearly on cream paper. */
+function ghostImage(stage) {
+  if (ghostCache.has(stage.id)) return ghostCache.get(stage.id);
+  const { canvas, w, h } = stageImage(stage);
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const ctx = off.getContext('2d');
+  ctx.drawImage(canvas, 0, 0);
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = '#8d8178';
+  ctx.fillRect(0, 0, w, h);
+  const entry = { canvas: off, w, h };
+  ghostCache.set(stage.id, entry);
+  return entry;
+}
+
+export function drawGhostImage(ctx, stage, x0, y0, cell) {
+  if (!stage.image) return;
+  const { canvas, w, h } = ghostImage(stage);
+  const sx = (cell * stage.w) / w;
+  const sy = (cell * stage.h) / h;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(canvas, x0, y0, w * sx, h * sy);
+}
 
 function stageImage(stage) {
   if (imageCache.has(stage.id)) return imageCache.get(stage.id);
@@ -312,6 +304,34 @@ export function drawStageImage(ctx, stage, x0, y0, cell) {
   ctx.drawImage(canvas, x0, y0, w * sx, h * sy);
 }
 
+/** Preview of a pentomino board: the twelve pieces in pastel colours. */
+export function drawBoardSprite(canvas, stage, { locked = false, padding = 6 } = {}) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const box = canvas.getBoundingClientRect();
+  const width = Math.max(20, box.width || canvas.width);
+  const height = Math.max(20, box.height || canvas.height);
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  const unit = Math.min((width - padding * 2) / stage.w, (height - padding * 2) / stage.h);
+  const x0 = (width - stage.w * unit) / 2;
+  const y0 = (height - stage.h * unit) / 2;
+  ctx.globalAlpha = locked ? 0.45 : 1;
+  stage.solution.forEach(([, points], index) => {
+    const colour = stage.palette[index % stage.palette.length];
+    for (const [x, y] of points) {
+      ctx.fillStyle = colour;
+      ctx.fillRect(x0 + x * unit, y0 + y * unit, unit + 0.3, unit + 0.3);
+    }
+    ctx.strokeStyle = 'rgba(90,70,80,.22)';
+    ctx.lineWidth = 0.7;
+    for (const [x, y] of points) ctx.strokeRect(x0 + x * unit, y0 + y * unit, unit, unit);
+  });
+  ctx.globalAlpha = 1;
+}
+
 /** Small thumbnail for a piece in the tray. */
 export function drawTrayPiece(canvas, stage, piece, size, dpr = 2) {
   const w = Math.max(...piece.cells.map((c) => c[0])) + 1;
@@ -328,4 +348,5 @@ export function drawTrayPiece(canvas, stage, piece, size, dpr = 2) {
 export function clearSpriteCache() {
   spriteCache.clear();
   imageCache.clear();
+  ghostCache.clear();
 }
