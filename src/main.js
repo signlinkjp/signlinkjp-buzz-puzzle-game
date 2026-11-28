@@ -1,3 +1,4 @@
+import { collectionPage } from './core/collection-pages.js';
 /** バズるパズル — screens, input and progress. */
 import { CONFIG } from './config.js';
 import * as Store from './storage.js';
@@ -7,6 +8,8 @@ import * as IAP from './platform/iap.js';
 import * as Game from './core/game.js';
 import { rotate, flip, valid, occupancy, solved, canonicalSolution, normalize } from './core/engine.js';
 import * as Progress from './core/progress.js';
+import { portraitFor, earnedPortraits } from '../data/portraits.js';
+import { attachPortrait, openPortrait, portraitText } from './render/portraits.js';
 import { drawSprite, drawBoardSprite, drawBoard, drawTrayPiece, drawPiece, cellInk } from './render/art.js';
 
 const { STAGES, BREEDS, SPECIES, POSES, CAT_STAGES, HOUSE_STAGES, BIG_STAGES, PENT_STAGES,
@@ -273,63 +276,38 @@ function breedProgress(species) {
   return { done, total: stages.length };
 }
 
-function renderPlay() {
+function renderPlay(arg) {
   header(t('playTitle'), 'home');
-  const intro = el('p', { class: 'muted', style: 'font-size:.86rem;font-weight:700' }, t('chooseCat'));
-  app.append(intro);
-
-  const house = BREEDS.filter((b) => !b.big);
-  const bigs = BREEDS.filter((b) => b.big);
-
+  app.append(el('p', { class: 'muted note' }, t('chooseCat')));
+  const kind = arg?.kind === 'big' ? 'big' : 'house';
+  const row = el('div', { class: 'filters-row' });
+  for (const [id, label] of [['house', L('家猫', 'House cats')], ['big', L('大型ネコ科', 'Big cats')]]) {
+    row.append(el('button', { type: 'button', class: 'chip', 'aria-pressed': String(kind === id), onclick: () => show('play', { kind: id, index: 0 }) }, label));
+  }
+  app.append(row);
+  const list = BREEDS.filter(b => Boolean(b.big) === (kind === 'big'));
+  const batch = collectionPage(list, arg?.index ?? 0, 24);
   const grid = el('div', { class: 'grid two' });
   app.append(grid);
   const canvases = [];
-  for (const breed of house) {
+  for (const breed of batch.items) {
     const prog = breedProgress(breed.species);
-    const locked = !breed.free && !save.pro;
+    const locked = !Progress.breedStages(breed.species).some(st => stageOpen(st, save));
     const card = el('button', { type: 'button', class: `card${locked ? ' locked' : ''}` });
     const canvas = el('canvas', { 'aria-hidden': 'true' });
-    card.append(canvas);
-    card.append(el('strong', {}, breedName(breed)));
-    card.append(el('small', {}, `${flagBadge(breed)} ${lang() === 0 ? breed.country[0] : breed.country[1]} · ${prog.done}/${prog.total}`));
+    card.append(canvas, el('strong', {}, breedName(breed)), el('small', {}, `${flagBadge(breed)} ${breed.country[lang() === 0 ? 0 : 1]} · ${prog.done}/${prog.total}`));
     if (locked) card.append(el('span', { class: 'badge' }, 'PRO'));
     if (prog.done === prog.total && prog.total) card.append(el('span', { class: 'check' }, '✓'));
-    card.addEventListener('click', () => {
-      Audio.ui();
-      if (locked) return show('pro', { from: 'play', species: breed.species });
-      show('play-cat', breed.species);
-    });
+    card.addEventListener('click', () => { Audio.ui(); show('play-cat', breed.species); });
     grid.append(card);
-    canvases.push([canvas, STAGES.find((s) => s.species === breed.species && s.pose === 0), locked]);
+    canvases.push([canvas, Progress.breedStages(breed.species).find(s => s.pose === 0) || Progress.breedStages(breed.species)[0], locked]);
   }
-
-  if (bigs.length) {
-    app.append(el('div', { class: 'section-head' }, el('h2', {}, L('大型ネコ科チャレンジ', 'Big cat challenge')), el('span', {}, 'PRO')));
-    const bigGrid = el('div', { class: 'grid two' });
-    app.append(bigGrid);
-    for (const breed of bigs) {
-      const stageBig = STAGES.find((s) => s.species === breed.species && s.big);
-      if (!stageBig) continue;
-      const locked = !save.pro;
-      const done = Boolean(save.clears[stageBig.id]);
-      const card = el('button', { type: 'button', class: `card${locked ? ' locked' : ''}` });
-      const canvas = el('canvas', { 'aria-hidden': 'true' });
-      card.append(canvas, el('strong', {}, breedName(breed)));
-      card.append(el('small', {}, `${stageBig.w}×${stageBig.h} · ${stageBig.solution.length} ${t('piecesCount')}`));
-      if (locked) card.append(el('span', { class: 'badge' }, 'PRO'));
-      if (done) card.append(el('span', { class: 'check' }, '✓'));
-      card.addEventListener('click', () => {
-        Audio.ui();
-        if (locked) return show('pro', { from: 'big', species: breed.species });
-        startStage(stageBig);
-      });
-      bigGrid.append(card);
-      canvases.push([canvas, stageBig, locked]);
-    }
-  }
-  requestAnimationFrame(() => {
-    for (const [canvas, st, locked] of canvases) if (st) drawSprite(canvas, st, { locked, padding: 3 });
-  });
+  const controls = el('div', { class: 'row portrait-pages' });
+  controls.append(el('button', { class: 'btn soft', type: 'button', onclick: () => show('play', {kind, index: batch.page - 1}) }, `‹ ${t('back')}`), el('span', {'aria-live':'polite'}, `${batch.page+1} / ${batch.pages}`), el('button', { class: 'btn soft', type: 'button', onclick: () => show('play', {kind, index: batch.page + 1}) }, `${t('next')} ›`));
+  controls.firstChild.disabled = batch.page === 0;
+  controls.lastChild.disabled = batch.page + 1 === batch.pages;
+  if (batch.pages > 1) app.append(controls);
+  requestAnimationFrame(() => { for (const [cv, st, locked] of canvases) if (cv.isConnected && st) drawSprite(cv, st, { locked, padding: 3 }); });
 }
 
 function renderPlayCat(species) {
@@ -352,7 +330,7 @@ function renderPlayCat(species) {
   const cards = [[canvas, STAGES.find((s) => s.species === species && s.pose === 1) || STAGES.find((s) => s.species === species)]];
   for (const st of Progress.breedStages(species)) {
     const cleared = Boolean(save.clears[st.id]);
-    const locked = !breed.free && !save.pro;
+    const locked = !stageOpen(st, save);
     const btn = el('button', { type: 'button' });
     const left = el('span', {});
     left.append(el('strong', {}, poseName(st.pose)));
@@ -361,7 +339,7 @@ function renderPlayCat(species) {
     btn.append(el('span', { class: 'muted' }, cleared ? `✓ ${t('clearedMark')}` : locked ? 'PRO' : '›'));
     btn.addEventListener('click', () => {
       Audio.ui();
-      if (locked) return show('pro', { from: 'pose', species, pose: st.pose });
+      if (locked) return show('pro', { from: 'play', species, pose: st.pose });
       startStage(st);
     });
     list.append(btn);
@@ -568,7 +546,7 @@ function renderTray() {
     tile.dataset.piece = i;
     const canvas = el('canvas', { 'aria-hidden': 'true' });
     tile.append(canvas, el('small', {}, piece.at ? '✓' : piece.label));
-    drawTrayPiece(canvas, stage, piece);
+    drawTrayPiece(canvas, stage, piece, undefined, 2, { ink: game.mode !== 'nohint' });
     tile.addEventListener('pointerdown', (event) => {
       if (!game || !event.isPrimary || event.button !== 0) return;
       selectPiece(i);
@@ -593,10 +571,10 @@ function previewPiece() {
   ctx.clearRect(0, 0, preview.width, preview.height);
   const piece = game.pieces[game.selected];
   if (!piece) {
-    drawTrayPiece(preview, stage, game.pieces[0]);
+    drawTrayPiece(preview, stage, game.pieces[0], undefined, 2, { ink: game.mode !== 'nohint' });
     return;
   }
-  drawTrayPiece(preview, stage, piece);
+  drawTrayPiece(preview, stage, piece, undefined, 2, { ink: game.mode !== 'nohint' });
 }
 
 function transform(kind, vertical) {
@@ -715,7 +693,7 @@ function dragMove(event) {
     const ctx = ghost.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w * cell, h * cell);
-    drawPiece(ctx, stage, { ...piece, ink: piece.ink }, 0, 0, cell);
+    drawPiece(ctx, stage, { ...piece, ink: piece.ink }, 0, 0, cell, { ink: game.mode !== 'nohint' });
     ghost.style.left = `${event.clientX - ox}px`;
     ghost.style.top = `${event.clientY - oy}px`;
     ghost.hidden = x >= 0 && y >= 0 && x <= game.geom.width && y <= game.geom.height + 14;
@@ -894,7 +872,6 @@ function finishStage(isNew = false) {
     frame = requestAnimationFrame(animate);
   }
   if (reduce) {
-    current.completing = 0;
     end();
   } else {
     frame = requestAnimationFrame(animate);
@@ -920,10 +897,14 @@ function celebrate(isNew = false) {
   if (!(/×/.test(stage.challenge || ''))) {
     const canvas = el('canvas', { 'aria-hidden': 'true' });
     dialog.append(canvas);
-    requestAnimationFrame(() => drawSprite(canvas, stage, { padding: 4 }));
+    const completedStage = stage;
+    const hasPortrait = attachPortrait(canvas, completedStage, { label: portraitLabel(completedStage) });
     const extra = sp && sp[lang() === 0 ? 'ja' : 'en'] !== breedName(breed) ? ` · ${sp[lang() === 0 ? 'ja' : 'en']}` : '';
     const info = el('p', {}, `${breedName(breed)} · ${poseName(stage.pose)}${extra}`);
     dialog.append(info);
+    if (hasPortrait) {
+      dialog.append(el('p', { class: 'portrait-meta' }, [breed?.country?.[lang() === 0 ? 0 : 1], breed?.coat?.[lang() === 0 ? 0 : 1], portraitText(lang())[1]].filter(Boolean).join(' · ')));
+    }
   } else {
     const count = save.solutions[stage.id]?.length || 0;
     dialog.append(el('p', {}, `${stage.challenge} · ${t('solutionsFound')} ${count}`));
@@ -952,6 +933,7 @@ function celebrate(isNew = false) {
   });
   row.append(next);
   dialog.append(row);
+  if (portraitFor(stage)) dialog.append(portraitButton(stage));
   if (noHint) {
     const best = save.records?.[stage.id];
     dialog.append(el('p', { class: 'fineprint' }, `${t('bestMoves')} ${best || game.moves}`));
@@ -959,8 +941,49 @@ function celebrate(isNew = false) {
   dialog.showModal();
 }
 
+// Portraits are rewards for the exact completed stage, never substitute another pose.
+function portraitLabel(st) {
+  return `${breedName(breedOf.get(st.species)) || speciesName(speciesOf.get(st.species))} · ${poseName(st.pose)}`;
+}
+function portraitButton(st) {
+  return el('button', { type: 'button', class: 'btn soft portrait-open', onclick: () => openPortrait(st, lang(), portraitLabel(st)) }, portraitText(lang())[0]);
+}
+function earnedPortraitGrid(stages, parent) {
+  const earned = earnedPortraits(stages, save);
+  if (!earned.length) return;
+  parent.append(el('div', { class: 'section-head' }, el('h2', {}, portraitText(lang())[3]), el('span', {}, String(earned.length))));
+  const grid = el('div', { class: 'grid portrait-grid' });
+  parent.append(grid);
+  const controls = el('div', { class: 'row portrait-pages' });
+  const prev = el('button', { type: 'button', class: 'btn soft' }, `‹ ${t('back')}`);
+  const next = el('button', { type: 'button', class: 'btn soft' }, `${t('next')} ›`);
+  const status = el('span', { 'aria-live': 'polite' });
+  controls.append(prev, status, next);
+  parent.append(controls);
+  let page = 0;
+  function render(index) {
+    const batch = collectionPage(earned, index);
+    page = batch.page;
+    grid.replaceChildren();
+    controls.hidden = batch.pages <= 1;
+    prev.disabled = page === 0;
+    next.disabled = page + 1 === batch.pages;
+    status.textContent = `${page + 1} / ${batch.pages}`;
+    for (const st of batch.items) {
+      const card = el('button', { type: 'button', class: 'card', onclick: () => openPortrait(st, lang(), portraitLabel(st)) });
+      const canvas = el('canvas', { 'aria-hidden': 'true' });
+      card.append(canvas, el('strong', {}, portraitLabel(st)), el('small', {}, portraitText(lang())[1]));
+      grid.append(card);
+      attachPortrait(canvas, st, { thumbnail: true, label: portraitLabel(st) });
+    }
+  }
+  prev.addEventListener('click', () => render(page - 1));
+  next.addEventListener('click', () => render(page + 1));
+  render(0);
+}
+
 /* ---------------------------------------------------------------- book */
-function renderBook() {
+function renderBook(arg) {
   header(t('catBook'), 'home');
   const progress = Progress.bookProgress(save);
   const stat = el('div', { class: 'stat' });
@@ -979,7 +1002,7 @@ function renderBook() {
     const chip = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(bookFilter === id) }, label);
     chip.addEventListener('click', () => {
       bookFilter = id;
-      renderBook();
+      show('book');
     });
     row.append(chip);
   }
@@ -995,12 +1018,16 @@ function renderBook() {
   const grid = el('div', { class: 'book-grid' });
   app.append(grid);
   const pending = [];
-  for (const sp of list) {
-    const known = save.pro || found.has(sp.id);
+  const batch = collectionPage(list, arg?.index ?? 0);
+  for (const sp of batch.items) {
+    const known = Progress.bookEntryVisible(sp, save);
     const item = el('button', { type: 'button', class: `book-item${known ? '' : ' locked'}` });
     const canvas = el('canvas', { 'aria-hidden': 'true' });
     item.append(canvas, el('strong', {}, known ? speciesName(sp) : '？？？'));
     item.append(el('small', {}, known ? (lang() === 0 ? sp.origin[0] : sp.origin[1]) : `${'★'.repeat(sp.rarity)}`));
+    const owned = breedProgress(sp.id);
+    if (owned.total) item.append(el('small', {}, `${t('posesOwned')} ${owned.done} / ${owned.total}`));
+    if (found.has(sp.id)) item.append(el('span', { class: 'check', 'aria-label': t('clearedMark') }, '✓'));
     item.addEventListener('click', () => {
       Audio.ui();
       show('book-cat', sp.id);
@@ -1008,9 +1035,16 @@ function renderBook() {
     grid.append(item);
     pending.push([canvas, sp, !known]);
   }
+  if (batch.pages > 1) {
+    const controls = el('div', {class:'row portrait-pages'});
+    controls.append(el('button',{type:'button',class:'btn soft',onclick:()=>show('book',{index:batch.page-1})},`‹ ${t('back')}`),el('span',{'aria-live':'polite'},`${batch.page+1} / ${batch.pages}`),el('button',{type:'button',class:'btn soft',onclick:()=>show('book',{index:batch.page+1})},`${t('next')} ›`));
+    controls.firstChild.disabled = batch.page === 0; controls.lastChild.disabled = batch.page+1 === batch.pages; app.append(controls);
+  }
   requestAnimationFrame(() => {
     for (const [canvas, sp, locked] of pending) {
-      drawSprite(canvas, { image: sp.sprite, imagePalette: sp.spritePalette }, { locked, padding: 4 });
+      const earned = !locked && earnedPortraits(Progress.breedStages(sp.id), save)[0];
+      if (earned) attachPortrait(canvas, earned, { thumbnail: true, label: speciesName(sp) });
+      else drawSprite(canvas, { image: sp.sprite, imagePalette: sp.spritePalette }, { locked, padding: 4 });
     }
   });
 }
@@ -1019,7 +1053,7 @@ function renderBookCat(species) {
   const sp = speciesOf.get(species);
   if (!sp) return show('book');
   header(speciesName(sp), 'book', t('catBook'));
-  const known = save.pro || Progress.discoveredSpecies(save).includes(sp.id) || Progress.discoveredLooks(save).has(sp.look);
+  const known = Progress.bookEntryVisible(sp, save);
   const sheet = el('section', { class: 'detail' });
   const art = el('div', { class: 'art' });
   const canvas = el('canvas', { 'aria-hidden': 'true' });
@@ -1027,7 +1061,14 @@ function renderBookCat(species) {
   sheet.append(art);
   sheet.append(el('h2', {}, known ? speciesName(sp) : '？？？'));
   sheet.append(el('p', { class: 'sub' }, `${sp.family === 'big' ? L('大型ネコ科', 'Big cat') : L('家猫', 'House cat')} · ${'★'.repeat(sp.rarity)}`));
-  requestAnimationFrame(() => drawSprite(canvas, { image: sp.sprite, imagePalette: sp.spritePalette }, { locked: !known, padding: 4 }));
+  const earned = earnedPortraits(Progress.breedStages(sp.id), save);
+  if (earned.length) {
+    attachPortrait(canvas, earned[0], { label: portraitLabel(earned[0]) });
+    art.append(portraitButton(earned[0]));
+    art.append(el('p', { class: 'portrait-meta' }, portraitText(lang())[1]));
+  } else {
+    requestAnimationFrame(() => drawSprite(canvas, { image: sp.sprite, imagePalette: sp.spritePalette }, { locked: !known, padding: 4 }));
+  }
   if (known) {
     const rows = [
       [t('origin'), lang() === 0 ? sp.origin[0] : sp.origin[1]],
@@ -1063,6 +1104,7 @@ function renderBookCat(species) {
     sheet.append(go);
   }
   app.append(sheet);
+  if (known) earnedPortraitGrid(Progress.breedStages(sp.id), app);
 }
 
 /* ---------------------------------------------------------- collection */
@@ -1102,6 +1144,7 @@ function renderCollection() {
   }
   app.append(levelSheet);
 
+  earnedPortraitGrid(CAT_STAGES, app);
   const favorites = parkFavorites(save);
   app.append(el('div', { class: 'section-head' }, el('h2', {}, t('favorites')),
     el('span', {}, `${favorites.length}`)));
@@ -1147,7 +1190,7 @@ function renderCollection() {
     card.append(el('small', {}, `${prog.done} / ${prog.total}`));
     card.addEventListener('click', () => show('book-cat', breed.species));
     grid.append(card);
-    pending.push([canvas, STAGES.find((s) => s.species === breed.species && s.pose === 0), false]);
+    pending.push([canvas, Progress.breedStages(breed.species).find(s => save.clears[s.id]) || Progress.breedStages(breed.species)[0], false]);
   }
   if (!cleared.length) {
     const empty = el('div', { class: 'park-empty' });
@@ -1468,7 +1511,7 @@ function renderMapRegion(id) {
   app.append(grid);
   const pending = [];
   for (const sp of region.species) {
-    const known = save.pro || found.has(sp.id);
+    const known = Progress.bookEntryVisible(sp, save);
     const item = el('button', { type: 'button', class: `book-item${known ? '' : ' locked'}` });
     const canvas = el('canvas', { 'aria-hidden': 'true' });
     item.append(canvas, el('strong', {}, known ? speciesName(sp) : '？？？'));
@@ -1503,7 +1546,7 @@ function renderChallenge() {
     const card = el('button', { type: 'button', class: `card${locked ? ' locked' : ''}` });
     const canvas = el('canvas', { 'aria-hidden': 'true' });
     card.append(canvas, el('strong', {}, breedName(breed)));
-    card.append(el('small', {}, `${st.w}×${st.h} · ${st.solution.length} ${t('piecesCount')}`));
+    card.append(el('small', {}, `${poseName(st.pose)} · ${st.w}×${st.h} · ${st.solution.length} ${t('piecesCount')}`));
     if (locked) card.append(el('span', { class: 'badge' }, 'PRO'));
     if (done) card.append(el('span', { class: 'check' }, '✓'));
     card.addEventListener('click', () => {

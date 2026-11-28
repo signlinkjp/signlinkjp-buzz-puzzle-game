@@ -1,0 +1,2 @@
+before layouts 0 inventories 0 worst {'value': 0.6, 'a': 'maine_coon-5', 'b': 'dragon_li-5'} similar {}
+after layouts 0 inventories 0 worst {'value': 0.6, 'a': 'maine_coon-5', 'b': 'dragon_li-5'} similar {}

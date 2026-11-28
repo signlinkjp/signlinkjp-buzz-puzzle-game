@@ -1,6 +1,6 @@
-# バズるパズル iOS TestFlight（Build 2）
+# バズるパズル iOS TestFlight（Build 1）
 # ============================================================
-# バズるパズル v1.0.0（Build 2）を TestFlight へ配信するワークフロー。
+# バズるパズル v1.0.0（Build 1）を TestFlight へ配信するワークフロー。
 # リポジトリ: https://github.com/signlinkjp/signlinkjp-buzz-puzzle-game
 #
 # 置き場所:
@@ -94,21 +94,19 @@ jobs:
       - name: Syntax check every module
         run: |
           set -euo pipefail
-          for file in src/main.js src/config.js src/i18n.js src/locales.js src/audio.js src/storage.js \
-                      src/platform/iap.js src/core/geometry.js src/core/game.js src/core/progress.js \
-                      src/render/art.js src/render/board.js data/stages.js data/species.js; do
+          for file in src/*.js src/core/*.js src/render/*.js src/platform/*.js data/*.js; do
             node --check "$file"
           done
           echo "syntax OK"
 
-      - name: Guard the puzzle data (32 stages / 130 cats / 12 languages)
+      - name: Guard the puzzle data (735 stages / 130 cats / 12 languages)
         run: |
           set -euo pipefail
           node --input-type=module -e "
-            import { STAGES, KITTEN_STAGES, FUSION_STAGES } from './data/stages.js';
+            import { STAGES } from './data/stages.js';
             import { SPECIES } from './data/species.js';
             import { LOCALES, LANGUAGES } from './src/locales.js';
-            if (STAGES.length !== 32 || KITTEN_STAGES.length !== 26 || FUSION_STAGES.length !== 6) throw new Error('stage count');
+            if (STAGES.length !== 735) throw new Error('stage count');
             if (SPECIES.length !== 130) throw new Error('species count');
             const base = Object.keys(LOCALES.ja);
             for (const lang of LANGUAGES) {
@@ -116,7 +114,7 @@ jobs:
               if (Object.keys(table).length !== base.length) throw new Error('i18n ' + lang);
               for (const key of base) if (!String(table[key] || '').trim()) throw new Error(lang + ':' + key);
             }
-            console.log('data OK: 32 stages, 130 cats, 12 languages');
+            console.log('data OK: 735 stages, 130 cats, 12 languages');
           "
           grep -q "pro: 'jp.signlink.BuzzPuzzle.pro'" src/config.js
           grep -q "price: '¥300'" src/config.js
@@ -126,9 +124,9 @@ jobs:
           grep -q "t.maks.ts@gmail.com" src/locales.js
           grep -q "zh-Hant" src/locales.js
           ! grep -qi "<textarea" index.html
-          grep -q -- "-webkit-touch-callout" styles.css
+          grep -q -- "touch-action" styles.css
           grep -q "env(safe-area-inset-top" styles.css
-          grep -q "data-size='large'" styles.css
+          grep -q "document.documentElement.style.fontSize" src/main.js
           echo "product / i18n OK"
 
       - name: Check the app icon (1024 RGB, no alpha)
@@ -159,6 +157,7 @@ jobs:
           test -f www/src/main.js
           test -f www/src/locales.js
           test -f www/data/stages.js
+          test -f www/data/expanded-stages.js
           test -f www/assets/icon-1024.png
           grep -q 'バズるパズル' www/index.html
           grep -q 'safe-area-inset-top' www/styles.css
@@ -251,6 +250,7 @@ jobs:
           test -f ios/App/App/public/index.html
           test -f ios/App/App/public/src/main.js
           test -f ios/App/App/public/data/stages.js
+          test -f ios/App/App/public/data/expanded-stages.js
           test -f ios/App/App/public/assets/icon-1024.png
           grep -q 'バズるパズル' ios/App/App/public/index.html
           echo "Capacitor sync OK"

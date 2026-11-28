@@ -8,7 +8,7 @@ export { STAGES, POSES, BREEDS, SPECIES, LOOKS, REGIONS };
 
 export const CAT_STAGES = STAGES.filter((s) => s.species && !s.challenge && !s.catBoard);
 export const HOUSE_STAGES = CAT_STAGES.filter((s) => !s.big);
-export const BIG_STAGES = STAGES.filter((s) => s.big);
+export const BIG_STAGES = CAT_STAGES.filter((s) => s.big);
 export const PENT_STAGES = STAGES.filter((s) => s.challenge && /×/.test(s.challenge));
 export const CAT_BOARDS = STAGES.filter((s) => s.catBoard);
 export const BOARD_STAGES = [...PENT_STAGES, ...CAT_BOARDS];
@@ -44,10 +44,13 @@ export function bigStage(species) {
   return STAGES.find((s) => s.species === species && s.big);
 }
 
-export function breedStages(species) {
-  return CAT_STAGES.filter((s) => s.species === species)
-    .sort((a, b) => a.solution.length - b.solution.length || a.pose - b.pose);
+const stagesBySpecies = new Map();
+for (const stage of CAT_STAGES) {
+  if (!stagesBySpecies.has(stage.species)) stagesBySpecies.set(stage.species, []);
+  stagesBySpecies.get(stage.species).push(stage);
 }
+for (const list of stagesBySpecies.values()) list.sort((a,b)=>a.solution.length-b.solution.length || a.pose-b.pose);
+export function breedStages(species) { return [...(stagesBySpecies.get(species) || [])]; }
 
 export function isPro(stage) {
   return Boolean(stage.pro);
@@ -66,7 +69,7 @@ export function clearedCount(save) {
   return HOUSE_STAGES.filter((s) => save.clears[s.id]).length;
 }
 
-/** Species become known when a stage of the same coat look is cleared. */
+/** Coat looks may unlock encyclopedia previews, not collection credit. */
 export function discoveredLooks(save) {
   const looks = new Set();
   for (const id of Object.keys(save.clears)) {
@@ -79,8 +82,8 @@ export function discoveredLooks(save) {
 }
 
 export function discoveredSpecies(save) {
-  const looks = discoveredLooks(save);
-  return SPECIES.filter((sp) => looks.has(sp.look)).map((sp) => sp.id);
+  const earned = new Set(CAT_STAGES.filter(s => Boolean(save.clears?.[s.id])).map(s => s.species));
+  return SPECIES.filter(sp => earned.has(sp.id)).map(sp => sp.id);
 }
 
 export function bookEntryVisible(sp, save) {
@@ -115,7 +118,7 @@ export function collectionStats(save) {
 
 export function poseProgress(save) {
   return POSES.map(([ja, en], pose) => {
-    const list = HOUSE_STAGES.filter((s) => s.pose === pose);
+    const list = CAT_STAGES.filter((s) => s.pose === pose);
     return { pose, ja, en, done: list.filter((s) => save.clears[s.id]).length, total: list.length };
   });
 }

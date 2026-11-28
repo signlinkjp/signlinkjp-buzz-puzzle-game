@@ -48,16 +48,14 @@ export function drawPiece(ctx, stage, piece, ox, oy, size, { ink = true } = {}) 
     const py = oy + y * size;
     if (ink) {
       const index = cells.findIndex(([a, b]) => a === x && b === y);
-      const value = piece.at
-        ? cellInk(stage, piece.at[0] + x, piece.at[1] + y)
-        : piece.ink?.[index];
+      const value = piece.ink?.[index];
       if (value) paintInk(ctx, stage, value, px, py, size);
       else {
         ctx.fillStyle = '#e8dccb';
         ctx.fillRect(px, py, size, size);
       }
     } else {
-      ctx.fillStyle = stage.palette?.[0] || '#e8dccb';
+      ctx.fillStyle = '#8d78bd';
       ctx.fillRect(px, py, size, size);
     }
   }
@@ -157,10 +155,12 @@ export function drawBoard(canvas, game, { showDone = true } = {}) {
     const top = y0 + y * cell;
     ctx.fillStyle = (x + y) % 2 ? '#ded2ee' : '#eae2f6';
     ctx.fillRect(left, top, cell + 0.5, cell + 0.5);
-    ctx.globalAlpha = 0.40;
-    paintInk(ctx, stage, ink, left, top, cell);
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = 'rgba(120,96,82,.14)';
+    if (game.mode !== 'nohint' && !stage.challenge) {
+      ctx.globalAlpha = 0.28;
+      paintInk(ctx, stage, ink, left, top, cell);
+      ctx.globalAlpha = 1;
+    }
+    ctx.strokeStyle = 'rgba(90,70,120,.36)';
     ctx.lineWidth = 0.7;
     ctx.strokeRect(left + 0.4, top + 0.4, cell - 0.8, cell - 0.8);
   }
@@ -169,7 +169,15 @@ export function drawBoard(canvas, game, { showDone = true } = {}) {
   for (const [x, y, ink] of stage.pixels) {
     const owner = occupied.get(x + ',' + y);
     if (owner === undefined) continue;
-    paintInk(ctx, stage, ink, x0 + x * cell, y0 + y * cell, cell);
+    const piece = game.pieces[owner];
+    const index = piece.cells.findIndex(([a,b]) => piece.at[0] + a === x && piece.at[1] + b === y);
+    const left = x0 + x * cell, top = y0 + y * cell;
+    if (game.mode === 'nohint' && !game.done) {
+      ctx.fillStyle = '#8d78bd';
+      ctx.fillRect(left, top, cell + 0.2, cell + 0.2);
+    } else {
+      paintInk(ctx, stage, (game.done && !game.completing ? ink : piece.ink?.[index]) || ink, left, top, cell);
+    }
   }
 
   // outline around each placed piece
@@ -199,7 +207,9 @@ export function drawBoard(canvas, game, { showDone = true } = {}) {
     ctx.strokeStyle = selected ? '#7c4dff' : 'rgba(58,42,48,.34)';
     ctx.lineWidth = selected ? 2.4 : 1.1;
     ctx.lineJoin = 'round';
+    ctx.globalAlpha = game.done && !stage.challenge ? (game.completing ? 1 - game.completing : 0) : 1;
     ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   if (game.hint) overlay(ctx, game, game.hint, true, true);
@@ -334,7 +344,7 @@ export function drawBoardSprite(canvas, stage, { locked = false, padding = 6 } =
 }
 
 /** Small thumbnail for a piece in the tray. */
-export function drawTrayPiece(canvas, stage, piece, size, dpr = 2) {
+export function drawTrayPiece(canvas, stage, piece, size, dpr = 2, { ink = true } = {}) {
   const w = Math.max(...piece.cells.map((c) => c[0])) + 1;
   const h = Math.max(...piece.cells.map((c) => c[1])) + 1;
   canvas.width = 104 * dpr;
@@ -343,7 +353,7 @@ export function drawTrayPiece(canvas, stage, piece, size, dpr = 2) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, 104, 78);
   const cell = Math.min(88 / w, 62 / h, 24);
-  drawPiece(ctx, stage, piece, (104 - w * cell) / 2, (78 - h * cell) / 2, cell);
+  drawPiece(ctx, stage, piece, (104 - w * cell) / 2, (78 - h * cell) / 2, cell, { ink });
 }
 
 export function clearSpriteCache() {

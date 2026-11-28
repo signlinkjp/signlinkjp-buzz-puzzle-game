@@ -417,3 +417,23 @@ dialog .btn { flex: 1 1 130px; }
 .quiz-tiers .secondary[aria-pressed="true"] { background: #ffe6b8; outline: 2px solid #eec582; }
 .practice-skip { margin-left: 4px; padding: 5px 9px !important; font-size: .74rem; }
 .stage-head .practice-skip { min-height: 34px; background: #f1e7d4; }
+
+/* Stage-specific photo rewards. Pixel canvas remains the fallback. */
+.portrait-frame { position: relative; isolation: isolate; overflow: hidden; border-radius: 14px; background: #fff1df; }
+.portrait-frame canvas { display: block; width: 100%; margin: 0; }
+.portrait-image { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff1df; opacity: 0; transition: opacity .45s ease; }
+.portrait-frame.ready .portrait-image { opacity: 1; }
+#celebrate .portrait-frame { width: min(100%, 320px); margin: 8px auto; }
+#celebrate .portrait-frame canvas { width: 100%; height: clamp(170px, 34vh, 295px); margin: 0; }
+.portrait-open { display: block; width: 100%; margin: 8px 0; }
+.portrait-meta { color: var(--ink-soft); font-size: .76rem; text-align: center; }
+.detail .portrait-frame { margin: auto; max-width: 340px; }
+.detail .portrait-frame canvas { height: 240px; width: 100%; }
+.portrait-grid .portrait-frame canvas { height: 122px; }
+.book-item .portrait-frame canvas { height: 74px; }
+dialog.portrait-viewer { box-sizing: border-box; width: min(96vw, 760px); max-width: 96vw; max-height: 94dvh; padding: 12px; overflow: auto; }
+.portrait-scroll { width: 100%; max-height: 68dvh; overflow: auto; overscroll-behavior: contain; }
+.portrait-scroll .portrait-frame { width: 100%; aspect-ratio: 1; max-height: none; }
+.portrait-scroll .portrait-frame canvas { width: 100%; height: 100%; position: absolute; inset: 0; margin: 0; }
+.portrait-scroll.zoomed .portrait-frame { width: 200%; }
+@media (prefers-reduced-motion: reduce) { .portrait-image { transition: none; } }

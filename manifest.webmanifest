@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "バズるパズル - Nekomino: Cat Puzzle",
+  "short_name": "Nekomino",
+  "description": "ねこを組み立てる、ピクセル×猫図鑑パズル。",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFF6E6",
+  "theme_color": "#FFF6E6",
+  "icons": [
+    { "src": "assets/brand/icon-256.png", "sizes": "256x256", "type": "image/png" },
+    { "src": "assets/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

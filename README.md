@@ -153,4 +153,9 @@ TestFlight は `docs/ios-testflight.yml` を GitHub の `.github/workflows/` に
 - プレミアムの Web プレビューでは購入がその場で解放になりますが、テスト購入の注記は表示しません。
   ネイティブで StoreKit プラグインが無い場合は解放されません。
 - 効果音・BGM・絵はすべてアプリ内で生成（外部素材・CDNなし）。文字は M PLUS Rounded 1c を同梱。
+- Web版は初回オンライン読み込み後、HTML・JavaScript・CSS・図鑑・ステージデータ・フォント・アイコンをService Workerで端末に保存し、通信がない状態でも起動できます。更新時は内容ハッシュで新しいキャッシュへ切り替えます。
 - `?e2e` を付けたときだけ、Playwright 用の小さな操作フック（`window.__e2e`）が有効になります。通常起動では無効です。
+
+## Phase5 development candidate
+
+See [docs/dog-parity-phase5.md](docs/dog-parity-phase5.md) for the current 735-stage expansion, measured payload, verification and remaining photo/visual work. Earlier sections describe historical versions.

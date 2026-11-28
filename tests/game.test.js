@@ -160,12 +160,17 @@ test('progress gate: 8 free cats, Premium for the rest', () => {
   assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'tiger-big'), save), false);
 });
 
-test('clearing a coat discovers every species with that coat', () => {
+test('collection credit requires the exact cat; shared coat previews remain available', () => {
   const save = freshSave();
   save.clears['mike-0'] = { moves: 5, time: 30 };
   const found = Progress.discoveredSpecies(save);
   assert.ok(found.includes('mike'));
-  assert.ok(found.includes('shiromike'));
+  assert.ok(!found.includes('shiromike'));
+  assert.equal(Progress.bookProgress(save).found, 1);
+  assert.ok(Progress.bookEntryVisible(Progress.speciesOf.get('shiromike'), save));
+  assert.deepEqual(Progress.discoveredSpecies({...freshSave(), pro:true}), []);
+  save.clears['pent-10x6'] = {moves:12};
+  assert.deepEqual(Progress.discoveredSpecies(save), ['mike']);
   assert.equal(Progress.bookProgress(save).total, 130);
 });
 
@@ -186,4 +191,19 @@ test('daily puzzle is stable within a day', () => {
   assert.equal(Progress.dailyStage(save, date).stage.id, Progress.dailyStage(save, date).stage.id);
   assert.equal(Progress.dailyStage(save, date).key, '2026-11-28');
   assert.equal(Progress.dailyStage(save, date).stage.pro, false);
+});
+
+test('all 735 shipped boards complete through the actual game engine and record exact stage ids', () => {
+  const save = freshSave(); save.pro = true;
+  for (const st of STAGES) {
+    const game = Game.createGame(st);
+    solve(game, save);
+    assert.equal(game.done, true, st.id);
+    assert.ok(save.clears[st.id], st.id);
+    assert.equal(game.pieces.filter(p => p.at).length, st.solution.length, st.id);
+  }
+  assert.equal(Object.keys(save.clears).length, 735);
+  assert.equal(Progress.bookProgress(save).found,130);
+  assert.equal(Progress.collectionStats(save).poses,720);
+  assert.equal(Progress.collectionStats(save).cats,130);
 });

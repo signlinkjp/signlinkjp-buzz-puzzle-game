@@ -66,8 +66,8 @@ test('no test-purchase note or old contact address ships', () => {
 
 test('the web app payload stays lean', () => {
   assert.ok(exists('index.html') && exists('styles.css') && exists('src/main.js'));
-  const data = statSync(resolve(root, 'data/stages.js')).size + statSync(resolve(root, 'data/species.js')).size + statSync(resolve(root, 'data/breeds.js')).size;
-  assert.ok(data < 2 * 1024 * 1024, `${data} bytes`);
+  const data = statSync(resolve(root, 'data/stages.js')).size + statSync(resolve(root, 'data/species.js')).size + statSync(resolve(root, 'data/breeds.js')).size + statSync(resolve(root, 'data/expanded-stages.js')).size;
+  assert.ok(data < 10 * 1024 * 1024, `${data} bytes`);
 });
 
 test('cap detail is portrait and full screen', () => {

@@ -36,10 +36,17 @@ def load():
     raw = (ROOT / 'data/stages.js').read_text()
     marker = 'export const STAGES = '
     start = raw.index(marker) + len(marker)
-    return json.loads(raw[start:].rsplit(';', 1)[0])
+    stages = json.loads(raw[start:].split(';\n', 1)[0])
+    expanded = ROOT / 'data/expanded-stages.js'
+    if expanded.exists():
+        ext = expanded.read_text().split('export const EXPANDED_STAGES = ', 1)[1].split(';\n', 1)[0]
+        stages.extend(json.loads(ext))
+    return stages
 
 
 def save(stages):
+    if (ROOT / 'data/expanded-stages.js').exists():
+        raise RuntimeError('Use gen/audit_expansion.py for expansion; legacy revise would overwrite protected data')
     raw = (ROOT / 'data/stages.js').read_text()
     poses = ''
     for line in raw.splitlines():
@@ -200,6 +207,8 @@ def offenders(report):
 
 
 def revise(stages):
+    if (ROOT / 'data/expanded-stages.js').exists():
+        raise RuntimeError('Use gen/audit_expansion.py for expansion')
     changed = []
     cats = {s['id']: s for s in stages if s.get('species') and not s.get('challenge') and not s.get('catBoard')}
     for attempt in range(6):

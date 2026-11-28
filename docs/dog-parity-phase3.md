@@ -1,0 +1,5 @@
+# Buzz Puzzle · Dog parity phase 3 — calico portrait extension (partial)
+
+Base: BuzzPuzzle-DogParity-Phase2.zip. Local only. Added independently generated standing calico image for `mike-1` (original PNG, 1024 and 320 px WebP), registry and inventory entries. Existing `mike-0` unchanged. Same-stance alternatives and an unrelated generated infographic were rejected; they are not stage assets or evidence of implementation. Eight remaining calico poses still pending: loaf, walk, stretch, sleep, jump, pounce, beckon, groom. Coverage: 2/10 calico; 2/140 house cats; 0/12 big cats; 2/152 photo stages. Other 15 puzzle boards unchanged.
+
+Added coverage/earned-stage regression and simulated offline retrieval of both new images. Existing browser smoke fallback now uses mike-2 (still missing). `bash tools/preflight-local.sh`: 46/46 unit tests, 69/69 iOS static checks, regenerated www. Verified protected source files and first photo are byte-identical to phase 2. No real browser/iPhone test, native sync, signing, upload, GitHub push, or build/version change. Actual visual integration remains unverified on device.

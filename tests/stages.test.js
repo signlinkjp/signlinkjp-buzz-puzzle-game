@@ -54,16 +54,16 @@ function holes(cells) {
   return (x1 - x0 + 1) * (y1 - y0 + 1) - set.size - seen.size;
 }
 
-test('167 boards: 140 cat stages (14 cats x 10 poses) + 12 big cats + 3 rectangles + 12 cat boards', () => {
-  assert.equal(STAGES.length, 167);
-  assert.equal(CAT.length, 152);
-  assert.equal(HOUSE.length, 140);
-  assert.equal(BIG.length, 12);
+test('735 boards: 595 house + 125 wild + 15 pure puzzles', () => {
+  assert.equal(STAGES.length, 735);
+  assert.equal(CAT.length, 720);
+  assert.equal(HOUSE.length, 595);
+  assert.equal(BIG.length, 125);
   assert.equal(PENT.length, 3);
   assert.equal(BOARDS.length, 12);
   assert.equal(POSES.length, 10);
   for (const pose of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
-    assert.equal(HOUSE.filter((s) => s.pose === pose).length, 14, `pose ${pose}`);
+    assert.equal(HOUSE.filter((s) => s.pose === pose).length, [0,1,2,3,5].includes(pose) ? 105 : 14, `pose ${pose}`);
   }
   assert.equal(new Set(STAGES.map((s) => s.id)).size, STAGES.length);
 });
@@ -93,10 +93,11 @@ test('every stage is covered exactly by its shipped solution', () => {
 });
 
 test('the difficulty curve starts at four pieces and climbs pose by pose', () => {
-  const sit = HOUSE.filter((s) => s.pose === 0);
+  const legacy = HOUSE.filter(s=>!s.expansion);
+  const sit = legacy.filter((s) => s.pose === 0);
   assert.ok(sit.every((s) => s.solution.length >= 4 && s.solution.length <= 6), 'sit 4-6 pieces');
   assert.ok(sit.some((s) => s.solution.length === 4), 'a four-piece first win');
-  const mean = (pose) => HOUSE.filter((s) => s.pose === pose)
+  const mean = (pose) => legacy.filter((s) => s.pose === pose)
     .reduce((n, s) => n + s.solution.length, 0) / 14;
   const order = [0, 8, 1, 9, 2, 3, 4, 5, 6, 7];
   for (let i = 1; i < order.length; i++) {
@@ -104,7 +105,7 @@ test('the difficulty curve starts at four pieces and climbs pose by pose', () =>
       `pose ${order[i]} must be harder than pose ${order[i - 1]}`);
   }
   assert.ok(mean(7) >= 24, 'the last pose is a master board');
-  assert.ok(BIG.every((s) => s.solution.length >= 25), 'big cats are master boards');
+  assert.ok(BIG.filter(s=>!s.expansion).every((s) => s.solution.length >= 25), 'big cats are master boards');
   for (const stage of CAT) {
     const expected = stage.solution.length <= 6 ? 0 : stage.solution.length <= 12 ? 1
       : stage.solution.length <= 18 ? 2 : stage.solution.length <= 25 ? 3 : 4;
@@ -165,15 +166,15 @@ test('catalogue: 130 unique entries, 105 house + 25 big cats', () => {
   assert.ok(Object.keys(LOOKS).length >= 40);
 });
 
-test('26 playable breeds: 14 house cats with 10 poses and 12 big cats', () => {
-  assert.equal(BREEDS.length, 26);
+test('130 playable catalogue entries, five basic poses and preserved bonuses', () => {
+  assert.equal(BREEDS.length, 130);
   const house = BREEDS.filter((b) => !b.big);
-  assert.equal(house.length, 14);
+  assert.equal(house.length, 105);
   assert.equal(BREEDS.filter((b) => b.free).length, 8);
   for (const breed of house) {
     const list = Progress.breedStages(breed.species);
-    assert.equal(list.length, 10, breed.species);
-    assert.deepEqual([...list].map((s) => s.pose).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert.ok([5,10].includes(list.length), breed.species);
+    assert.deepEqual([...list].map((s) => s.pose).sort((a, b) => a - b), list.length===10?[0,1,2,3,4,5,6,7,8,9]:[0,1,2,3,5]);
     assert.deepEqual(list.map((s) => s.solution.length),
       [...list].map((s) => s.solution.length).sort((a, b) => a - b),
       `${breed.species} stages listed easiest first`);
@@ -181,6 +182,7 @@ test('26 playable breeds: 14 house cats with 10 poses and 12 big cats', () => {
   for (const breed of BREEDS.filter((b) => b.big)) {
     const stage = STAGES.find((s) => s.species === breed.species && s.big);
     assert.ok(stage, breed.species);
+    assert.deepEqual(Progress.breedStages(breed.species).map(s=>s.pose).sort((a,b)=>a-b),[0,1,2,3,5]);
     assert.equal(stage.pro, true);
   }
 });

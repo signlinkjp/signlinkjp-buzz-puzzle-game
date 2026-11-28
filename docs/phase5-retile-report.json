@@ -1,0 +1,33 @@
+{
+  "protected": 152,
+  "new": 568,
+  "retiled": [
+    "nebelung-2",
+    "japanese_bobtail-0",
+    "kurilian_bobtail-3",
+    "shiromike-0",
+    "lambkin-2",
+    "lambkin-5",
+    "manul-5",
+    "munchkin-3",
+    "norwegian_forest-2",
+    "fishing_cat-2",
+    "thai-0",
+    "tonkinese-5",
+    "ukrainian_levkoy-1",
+    "peterbald-5",
+    "bambino-5",
+    "california_spangled-1",
+    "european_shorthair-3",
+    "sokoke-5",
+    "asian-2",
+    "toyger-5",
+    "khao_manee-2",
+    "khao_manee-5",
+    "yamanyan-5",
+    "african_wildcat-5"
+  ],
+  "unresolved": [],
+  "threshold": 0.6,
+  "note": "Both original Python and existing JS similarity metrics checked; no original stage modified."
+}

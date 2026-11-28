@@ -144,13 +144,13 @@ const house = STAGES.filter((s) => s.species && !s.big && !s.catBoard);
 const big = STAGES.filter((s) => s.big);
 const pent = STAGES.filter((s) => s.challenge && /×/.test(s.challenge));
 const catBoards = STAGES.filter((s) => s.catBoard);
-check('stages: 140 cat + 12 big + 3 pentomino + 12 cat boards',
-  STAGES.length === 167 && house.filter((s) => !s.big).length === 140 && big.length === 12
+check('stages: 595 house + 125 wild + 15 pure boards',
+  STAGES.length === 735 && house.length === 595 && big.length === 125
   && pent.length === 3 && catBoards.length === 12, STAGES.length);
-check('stages: ten poses for every house cat',
-  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].every((p) => house.filter((s) => s.pose === p && !s.big).length === 14));
+check('stages: five standard poses and preserved legacy bonuses',
+  [0,1,2,3,4,5,6,7,8,9].every(p=>house.filter(s=>s.pose===p).length===([0,1,2,3,5].includes(p)?105:14)) && [0,1,2,3,5].every(p=>big.filter(s=>s.pose===p).length===25));
 check('stages: the difficulty curve starts at four pieces',
-  house.filter((s) => s.pose === 0).every((s) => s.solution.length >= 4 && s.solution.length <= 6)
+  house.filter((s) => s.pose === 0 && !s.expansion).every((s) => s.solution.length >= 4 && s.solution.length <= 6)
   && house.some((s) => s.solution.length === 4));
 check('boards: every cat board is sixty cells of twelve pentominoes',
   catBoards.every((b) => b.pixels.length === 60 && b.solution.length === 12
@@ -161,7 +161,7 @@ check('catalogue: 130 species (105 house + 25 big)', speciesMod.SPECIES.length =
 check('catalogue: every entry has origin, fact and sprite', speciesMod.SPECIES.every((s) => s.origin?.[0] && s.fact?.[1] && s.sprite?.length > 10));
 
 const breedsMod = await import(resolve(ROOT, 'data/breeds.js'));
-check('breeds: 14 house cats + 12 big cats', breedsMod.BREEDS.length === 26 && breedsMod.BREEDS.filter((b) => b.big).length === 12 && breedsMod.BREEDS.filter((b) => !b.big).length === 14);
+check('breeds: 105 house + 25 wild cats', breedsMod.BREEDS.length === 130 && breedsMod.BREEDS.filter((b) => b.big).length === 25 && breedsMod.BREEDS.filter((b) => !b.big).length === 105);
 check('breeds: 8 free cats, the rest Premium', breedsMod.BREEDS.filter((b) => b.free).length === 8);
 
 const locales = await import(resolve(ROOT, 'src/locales.js'));
@@ -176,13 +176,13 @@ check('i18n: 12 languages, zero missing keys', missing.length === 0 && Object.ke
 /* ---------- www ---------- */
 try {
   execFileSync(process.execPath, [resolve(ROOT, 'tools/make-www.mjs')], { cwd: ROOT, stdio: 'pipe' });
-  const www = ['www/index.html', 'www/styles.css', 'www/src/main.js', 'www/src/locales.js', 'www/data/stages.js', 'www/data/species.js', 'www/data/breeds.js', 'www/assets/brand/icon-256.png', 'www/assets/fonts/m-plus-rounded-1c-japanese-800-normal.woff2'];
+  const www = ['www/index.html', 'www/styles.css', 'www/src/main.js', 'www/src/locales.js', 'www/data/stages.js', 'www/data/expanded-stages.js', 'www/data/species.js', 'www/data/breeds.js', 'www/assets/brand/icon-256.png', 'www/assets/fonts/m-plus-rounded-1c-japanese-800-normal.woff2'];
   check('www: distributable files build', www.every((p) => exists(p)), www.filter((p) => !exists(p)));
   const index = read('www/index.html');
   check('www: viewport-fit=cover', /viewport-fit=cover/.test(index));
   check('www: title バズるパズル', /<title>バズるパズル/.test(index));
   const total = www.reduce((n, p) => n + (exists(p) ? statSync(resolve(ROOT, p)).size : 0), 0);
-  check('www: payload under 6 MB', total < 6 * 1024 * 1024, total);
+  check('www: checked core payload under 14 MiB', total < 14 * 1024 * 1024, total);
 } catch (error) {
   check('www: distributable files build', false, String(error && error.message));
 }
