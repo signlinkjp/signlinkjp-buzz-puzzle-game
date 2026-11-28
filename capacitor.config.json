@@ -1,0 +1,17 @@
+{
+  "appId": "jp.signlink.BuzzPuzzle",
+  "appName": "バズるパズル",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#FFF3D9",
+    "scrollEnabled": false,
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "android": {
+    "backgroundColor": "#FFF3D9"
+  },
+  "server": {
+    "iosScheme": "capacitor"
+  }
+}

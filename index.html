@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#FFF3D9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<title>バズるパズル - Nekomino: Cat Puzzle</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ============================== opening (3s / skippable) -->
+  <div id="opening" class="opening">
+    <div class="opening-sky"></div>
+    <div class="opening-inner">
+      <img id="opening-cat" class="opening-cat" src="assets/brand/icon-256.png" alt="バズるパズル" width="256" height="256">
+      <div class="opening-title" data-i18n="appTitle">バズるパズル</div>
+      <div class="opening-sub" data-i18n="appSubtitle">ねこを組み立てる、世界の猫図鑑</div>
+    </div>
+    <button id="opening-skip" class="opening-skip" data-i18n="skip">スキップ</button>
+  </div>
+
+  <!-- ============================== title -->
+  <section id="screen-title" class="screen">
+    <div class="title-sky"></div>
+    <div class="title-inner">
+      <div class="logo-wrap">
+        <canvas id="title-cat" class="title-cat" width="620" height="520"></canvas>
+        <h1 class="logo" data-i18n="appTitle">バズるパズル</h1>
+        <p class="tagline" data-i18n="appSubtitle">ねこを組み立てる、世界の猫図鑑</p>
+      </div>
+      <div class="title-actions">
+        <button id="btn-continue" class="btn primary big" data-i18n="continueLabel">つづきから</button>
+        <button id="btn-start" class="btn soft" data-i18n="start">はじめる</button>
+      </div>
+      <div class="title-foot">
+        <button id="btn-title-lang" class="chip" type="button">日本語</button>
+        <button id="btn-title-settings" class="icon-btn" type="button" aria-label="settings">⚙</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== home -->
+  <section id="screen-home" class="screen" hidden>
+    <header class="topbar">
+      <button id="home-back" class="icon-btn" type="button" aria-label="back">‹</button>
+      <img class="brand-mark" src="assets/brand/icon-256.png" alt="">
+      <div class="topbar-title">
+        <h2 data-i18n="appTitle">バズるパズル</h2>
+        <span id="home-progress" class="sub"></span>
+      </div>
+      <button id="home-pro" class="pill pro-pill" type="button">PRO</button>
+    </header>
+    <div class="home-scroll">
+      <button id="home-continue" class="hero-card" type="button">
+        <canvas id="hero-cat" class="hero-cat" width="300" height="300"></canvas>
+        <div class="hero-text">
+          <span class="eyebrow" data-i18n="continueLabel">つづきから</span>
+          <b id="hero-name">ミケ</b>
+          <span id="hero-chapter" class="sub"></span>
+          <span id="hero-bar" class="hero-bar"><i></i></span>
+        </div>
+        <span class="hero-go">▶</span>
+      </button>
+      <div class="quick-row">
+        <button id="home-daily" class="quick" type="button">
+          <span class="q-ico">🗓</span><span data-i18n="daily">デイリー</span><b id="daily-dot" class="dot" hidden></b>
+        </button>
+        <button id="home-free" class="quick" type="button">
+          <span class="q-ico">🐾</span><span data-i18n="freePlay">フリープレイ</span>
+        </button>
+        <button id="home-catalog" class="quick" type="button">
+          <span class="q-ico">📖</span><span data-i18n="catalog">ずかん</span>
+        </button>
+      </div>
+      <div class="section-head">
+        <h3 class="section-title" data-i18n="chapters">ステージ</h3>
+        <span id="home-count" class="sub"></span>
+      </div>
+      <div id="chapter-list" class="chapter-list"></div>
+    </div>
+    <nav class="tabbar">
+      <button class="tab active" data-go="home" type="button"><span>🏠</span><i data-i18n="home">ホーム</i></button>
+      <button class="tab" data-go="catalog" type="button"><span>📖</span><i data-i18n="catalog">ずかん</i></button>
+      <button class="tab" data-go="settings" type="button"><span>⚙</span><i data-i18n="settings">せってい</i></button>
+    </nav>
+  </section>
+
+  <!-- ============================== game -->
+  <section id="screen-game" class="screen game-screen" hidden>
+    <header class="game-top">
+      <button id="game-back" class="icon-btn" type="button" aria-label="back">‹</button>
+      <div class="game-title">
+        <span id="game-chapter" class="eyebrow"></span>
+        <h2 id="game-name">ミケ</h2>
+      </div>
+      <button id="game-pause" class="icon-btn" type="button" aria-label="pause">❚❚</button>
+    </header>
+    <div class="game-stats">
+      <div class="stat"><span data-i18n="moves">手数</span><b id="stat-moves">0</b></div>
+      <div class="stat"><span data-i18n="time">タイム</span><b id="stat-time">0:00</b></div>
+      <div class="stat"><span data-i18n="pieces">ピース</span><b id="stat-pieces">0</b></div>
+    </div>
+    <div id="stage-wrap" class="stage-wrap">
+      <canvas id="stage"></canvas>
+    </div>
+    <div id="tray" class="tray"></div>
+    <div class="tools">
+      <button class="tool" data-act="rot-l" type="button"><span>↺</span><i data-i18n="rotate">まわす</i></button>
+      <button class="tool" data-act="rot-r" type="button"><span>↻</span><i data-i18n="rotate">まわす</i></button>
+      <button class="tool" data-act="flip" type="button"><span>⇄</span><i data-i18n="flip">うらがえす</i></button>
+      <button class="tool" data-act="hint" type="button"><span>💡</span><i data-i18n="hint">ヒント</i><b id="hint-n">3</b></button>
+      <button class="tool" data-act="undo" type="button"><span>↩</span><i data-i18n="undo">もどす</i></button>
+    </div>
+  </section>
+
+  <!-- ============================== catalogue -->
+  <section id="screen-catalog" class="screen" hidden>
+    <header class="topbar">
+      <button id="catalog-back" class="icon-btn" type="button" aria-label="back">‹</button>
+      <div class="topbar-title">
+        <h2 data-i18n="catalogTitle">世界の猫図鑑</h2>
+        <span id="catalog-completion" class="sub"></span>
+      </div>
+      <button id="catalog-pro" class="pill pro-pill" type="button">PRO</button>
+    </header>
+    <div class="catalog-scroll">
+      <div id="catalog-filters" class="filters"></div>
+      <div id="catalog-grid" class="catalog-grid"></div>
+    </div>
+    <nav class="tabbar">
+      <button class="tab" data-go="home" type="button"><span>🏠</span><i data-i18n="home">ホーム</i></button>
+      <button class="tab active" data-go="catalog" type="button"><span>📖</span><i data-i18n="catalog">ずかん</i></button>
+      <button class="tab" data-go="settings" type="button"><span>⚙</span><i data-i18n="settings">せってい</i></button>
+    </nav>
+  </section>
+
+  <!-- ============================== settings -->
+  <section id="screen-settings" class="screen" hidden>
+    <header class="topbar">
+      <button id="settings-back" class="icon-btn" type="button" aria-label="back">‹</button>
+      <div class="topbar-title"><h2 data-i18n="settings">せってい</h2></div>
+      <span class="pill" id="settings-version">v1.0.0</span>
+    </header>
+    <div class="settings-scroll">
+      <div class="panel">
+        <label class="row">
+          <span data-i18n="language">言語</span>
+          <select id="set-language"></select>
+        </label>
+        <div class="row">
+          <span data-i18n="textSize">文字サイズ</span>
+          <div id="set-text" class="seg"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <label class="row"><span data-i18n="bgm">BGM</span><input id="set-bgm" type="checkbox" class="switch"></label>
+        <label class="row"><span data-i18n="sfx">効果音</span><input id="set-sfx" type="checkbox" class="switch"></label>
+        <label class="row"><span data-i18n="vibration">ふるえる</span><input id="set-vibration" type="checkbox" class="switch"></label>
+      </div>
+      <div class="panel">
+        <button id="set-rules" class="row link" type="button"><span data-i18n="rules">あそびかた</span><span>›</span></button>
+        <button id="set-privacy" class="row link" type="button"><span data-i18n="privacy">プライバシーポリシー</span><span>›</span></button>
+        <button id="set-restore" class="row link" type="button"><span data-i18n="restore">購入を復元</span><span>›</span></button>
+        <button id="set-pro" class="row link" type="button"><span data-i18n="pro">プレミアム</span><span>›</span></button>
+      </div>
+      <div class="panel">
+        <button id="set-reset" class="row link danger" type="button"><span data-i18n="resetProgress">記録をリセット</span><span>›</span></button>
+      </div>
+      <p class="fineprint"><span data-i18n="version">バージョン</span> <b id="set-version-text">1.0.0 (1)</b> · <span id="set-mode"></span></p>
+    </div>
+  </section>
+
+  <!-- ============================== rules -->
+  <section id="screen-rules" class="screen" hidden>
+    <header class="topbar">
+      <button id="rules-back" class="icon-btn" type="button" aria-label="back">‹</button>
+      <div class="topbar-title"><h2 data-i18n="rulesTitle">あそびかた</h2></div>
+      <span class="pill">?</span>
+    </header>
+    <div class="rules-scroll" id="rules-body"></div>
+  </section>
+
+  <!-- ============================== premium -->
+  <section id="screen-pro" class="screen" hidden>
+    <header class="topbar">
+      <button id="pro-back" class="icon-btn" type="button" aria-label="back">‹</button>
+      <div class="topbar-title"><h2 data-i18n="proTitle">プレミアム</h2></div>
+      <span class="pill pro-pill">PRO</span>
+    </header>
+    <div class="pro-scroll">
+      <div class="pro-card">
+        <div class="pro-shine"></div>
+        <div class="pro-crown">👑</div>
+        <h2 data-i18n="proTitle">プレミアム</h2>
+        <p data-i18n="proTagline"></p>
+        <canvas id="pro-cat" class="pro-cat" width="420" height="300"></canvas>
+        <ul id="pro-benefits" class="benefits"></ul>
+        <button id="pro-buy" class="btn primary big" type="button"></button>
+        <button id="pro-restore" class="btn ghost" type="button" data-i18n="restorePurchase"></button>
+        <p class="fineprint" data-i18n="freeTier"></p>
+      </div>
+    </div>
+  </section>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" hidden></div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
