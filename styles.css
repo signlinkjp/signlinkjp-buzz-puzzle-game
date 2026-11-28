@@ -395,8 +395,8 @@ canvas { display: block; }
 .piece-card {
   position: relative;
   flex: 0 0 auto;
-  width: 76px;
-  height: 76px;
+  width: 68px;
+  height: 68px;
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.92);
   box-shadow: var(--shadow-soft);
@@ -405,7 +405,7 @@ canvas { display: block; }
   place-items: center;
   transition: transform 0.12s ease, border-color 0.12s ease;
 }
-.piece-card canvas { width: 68px; height: 60px; }
+.piece-card canvas { width: 60px; height: 54px; }
 .piece-card.selected { border-color: var(--coral); transform: translateY(-4px) scale(1.04); box-shadow: 0 10px 20px rgba(255, 138, 91, 0.35); }
 .piece-card.used { opacity: 0.32; }
 .piece-card .pc-name { position: absolute; bottom: 2px; font-size: 0.55em; color: var(--ink-soft); }

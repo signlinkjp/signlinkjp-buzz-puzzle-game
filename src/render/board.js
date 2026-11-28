@@ -1,25 +1,27 @@
 /**
  * Board renderer. Everything is drawn in board units and scaled by `cell`,
- * so the same code draws a 5x5 kitten and a 13x14 lion board.
+ * so the same code draws an 8x10 kitten and a 12x13 lion board.
  *
  * Play view: the puzzle grid is the star — every playable cell is a crisp,
  * slightly recessed socket with a thick outer contour, and the cat is only a
  * faint watermark inside the cells. On completion the sockets and blocks melt
  * away and the painted cat takes over.
  */
-import { lighten, darken, mix, alpha, thumbCells, bboxOf, catHead } from './art.js';
-import { drawPixelCat, makeFurFn, drawPixelFace } from './pixelcat.js';
+import { lighten, darken, mix, alpha, bboxOf } from './art.js';
+import { drawPixelCat, drawFaceHint, makeFurFn } from './pixelcat.js';
+import { CAT_ART } from '../../data/stages.js';
 
 export const BLOCK_COLORS = ['#FFC22E', '#FF8CA8', '#4FC3F7', '#9B7BF5', '#6FD86F', '#FF9E4A'];
 
-const SOCKET_INSET = 0.05;
+const SOCKET_INSET = 0.018;
 
 /* ---------------------------------------------------------------- layout */
 export function stageLayout(stage, W, H, big) {
   const pad = big ? 0.5 : 0.55;
   const uw = stage.w + pad * 2;
   const uh = stage.h + pad * 2;
-  const cell = Math.max(11, Math.min((W - 12) / uw, (H - 12) / uh));
+  const cap = big ? 32 : 33;
+  const cell = Math.max(11, Math.min(cap, (W - 12) / uw, (H - 12) / uh));
   const originX = (W - stage.w * cell) / 2;
   const originY = (H - stage.h * cell) / 2;
   return { cell, originX, originY, uw, uh, W, H, pad };
@@ -197,16 +199,16 @@ function drawSockets(ctx, cells, look, seed, a) {
     ctx.fill();
     // recess: shaded top, lit bottom
     const g = ctx.createLinearGradient(0, y0, 0, y0 + size);
-    g.addColorStop(0, 'rgba(110,70,40,0.30)');
-    g.addColorStop(0.22, 'rgba(110,70,40,0.02)');
-    g.addColorStop(1, 'rgba(255,255,255,0.34)');
+    g.addColorStop(0, 'rgba(110,70,40,0.20)');
+    g.addColorStop(0.22, 'rgba(110,70,40,0.01)');
+    g.addColorStop(1, 'rgba(255,255,255,0.22)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.roundRect(x0, y0, size, size, 0.14);
     ctx.fill();
     // crisp inner bevel
-    ctx.strokeStyle = 'rgba(120,80,45,0.36)';
-    ctx.lineWidth = 0.035;
+    ctx.strokeStyle = 'rgba(120,80,45,0.22)';
+    ctx.lineWidth = 0.03;
     ctx.beginPath();
     ctx.moveTo(x0 + 0.13, y0 + 0.02);
     ctx.lineTo(x0 + size - 0.13, y0 + 0.02);
@@ -217,8 +219,8 @@ function drawSockets(ctx, cells, look, seed, a) {
     ctx.lineTo(x0 + size - 0.13, y0 + size - 0.02);
     ctx.stroke();
     // rim
-    ctx.strokeStyle = 'rgba(160,115,65,0.38)';
-    ctx.lineWidth = 0.022;
+    ctx.strokeStyle = 'rgba(160,115,65,0.26)';
+    ctx.lineWidth = 0.018;
     ctx.beginPath();
     ctx.roundRect(x0, y0, size, size, 0.14);
     ctx.stroke();
@@ -252,10 +254,10 @@ function drawOutline(ctx, cells, a) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-  ctx.lineWidth = 0.17;
+  ctx.lineWidth = 0.13;
   ctx.stroke(path);
   ctx.strokeStyle = '#A96F35';
-  ctx.lineWidth = 0.075;
+  ctx.lineWidth = 0.06;
   ctx.stroke(path);
   ctx.strokeStyle = 'rgba(255,236,196,0.55)';
   ctx.lineWidth = 0.03;
@@ -378,10 +380,9 @@ function drawGhost(ctx, cells, ok, t, magnet) {
   ctx.restore();
 }
 
-function drawPixelFaceOnCells(ctx, cells, look, a, scale = 1) {
+function drawStageFaceHint(ctx, stage, look, a) {
   if (a <= 0.01) return;
-  const { head } = catHead(cells, look);
-  drawPixelFace(ctx, look, head, a, scale);
+  drawFaceHint(ctx, stage.cells, stage.deco, look, a);
 }
 
 function drawGlow(ctx, head, t, color) {
@@ -419,8 +420,8 @@ export function drawStage(ctx, W, H, stage, look, state, t) {
   // ---- the puzzle tray itself -------------------------------------------
   drawPlate(ctx, stage, play);
   drawSockets(ctx, stage.cells, look, seed, play);
-  // a whisper of the face on big boards: it tells you where the head goes
-  if (big && play > 0.01) drawPixelFaceOnCells(ctx, stage.cells, look, 0.20 * play);
+  // a whisper of the face on the tray: it tells you where the head goes
+  if (play > 0.01) drawStageFaceHint(ctx, stage, look, 0.16 * play);
   drawSeams(ctx, stage.cells, play);
   drawOutline(ctx, stage.cells, play);
 
@@ -481,7 +482,7 @@ export function drawStage(ctx, W, H, stage, look, state, t) {
     ctx.scale(popScale, popScale);
     ctx.translate(-cx, -cy);
     drawPixelCat(ctx, {
-      cells: stage.cells, look, seed, big,
+      cells: stage.cells, deco: stage.deco, look, seed, big,
       progress, alpha: 1, face: true, outline: true,
     });
     ctx.restore();
@@ -526,22 +527,22 @@ export function drawPieceThumb(canvas, piece, colorIndex, dpr = 1) {
   ctx.restore();
 }
 
-export function drawCatThumb(canvas, look, big = false, dpr = 1, seed = 'thumb', alphaValue = 1) {
+export function drawCatThumb(canvas, look, big = false, dpr = 1, seed = 'thumb', alphaValue = 1, art = null) {
   const ctx = canvas.getContext('2d');
   const W = canvas.width / dpr, H = canvas.height / dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
-  const cells = thumbCells(big);
+  const source = art || (big ? CAT_ART.big : CAT_ART.house);
+  const cells = source.cells;
   const box = bboxOf(cells);
-  const uw = box.w + (big ? 1.1 : 0.7);
-  const uh = box.h + (big ? 1.0 : 0.7);
+  const uw = box.w + (big ? 0.9 : 0.6);
+  const uh = box.h + (big ? 0.8 : 0.6);
   const cell = Math.min(W / uw, H / uh);
   ctx.save();
-  ctx.translate((W - box.w * cell) / 2, (H - box.h * cell) / 2);
+  ctx.translate((W - box.w * cell) / 2 - box.x0 * cell, (H - box.h * cell) / 2 - box.y0 * cell);
   ctx.scale(cell, cell);
-  ctx.translate(-box.x0, -box.y0);
   drawPixelCat(ctx, {
-    cells, look, big, seed,
+    cells, deco: source.deco, look, big, seed,
     progress: 1, alpha: alphaValue, face: true, outline: true, stagger: false,
   });
   ctx.restore();

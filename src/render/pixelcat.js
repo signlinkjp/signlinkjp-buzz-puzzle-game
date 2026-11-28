@@ -1,16 +1,19 @@
 /**
  * Pixel-block cat renderer.
  *
- * The cat is a mosaic of chunky fur-coloured tiles on the puzzle cells — the
- * same grid the player just filled with blocks — with a thick dark outline and
- * a pixel face. Used for the board's fur-colour guide, the completion
- * transformation, and every thumbnail in the catalogue / home / win sheet.
+ * The cat is a mosaic of fur-coloured tiles on the puzzle cells — the same
+ * grid the player just filled with blocks — with a thick outline and a real
+ * pixel-art face.  The face is not placed by guesswork: every silhouette in
+ * data/stages.js carries a `deco` layer that marks which cells are eyes, nose,
+ * mouth, inner ear, chest fur or dark fur, so the cat looks the same on the
+ * board, in the catalogue and in the win sheet.
  */
-import { bboxOf, catHead, lighten, darken, mix, hexToRgb } from './art.js';
+import { bboxOf, lighten, darken, mix, hexToRgb } from './art.js';
 
-const OUTLINE = '#5A3A26';
-const INK = '#33231C';
+const OUTLINE = '#4A2E1E';
+const INK = '#2E1E18';
 const PINK = '#FF9DB4';
+const PINK_DEEP = '#E86A8E';
 
 /* --------------------------------------------------------------- random */
 function seedInt(seed) {
@@ -54,6 +57,8 @@ function luminance(hex) {
 /**
  * Per-cell fur colour. Deterministic for (cells, look, seed) so the board's
  * faint guide, the completion mosaic and the thumbnails all agree.
+ * Patterns are tuned for a ~12x12 pixel cat: stripes every 2-3 cells, single
+ * cell spots, 2x2 rosettes — small enough to read as fur, not as blobs.
  */
 export function makeFurFn(cells, look, seed) {
   const box = bboxOf(cells);
@@ -66,21 +71,22 @@ export function makeFurFn(cells, look, seed) {
   const s = seedInt(seed);
   const rand = makeRng(s);
 
-  // seeded soft patches (calico / tortie / bicolor)
   const patches = [];
   if (pattern === 'calico') {
-    patches.push({ x: box.x0 + box.w * 0.16, y: box.y0 + box.h * 0.30, r: box.w * 0.34, c: accent });
-    patches.push({ x: box.x0 + box.w * 0.84, y: box.y0 + box.h * 0.40, r: box.w * 0.38, c: dark });
-    patches.push({ x: box.x0 + box.w * 0.45, y: box.y1 + 0.3, r: box.w * 0.26, c: accent });
+    // patches live on the body and one ear so the face stays readable
+    patches.push({ x: box.x0 + box.w * 0.22, y: box.y0 + box.h * 0.60, r: box.w * 0.26, c: accent });
+    patches.push({ x: box.x0 + box.w * 0.82, y: box.y0 + box.h * 0.76, r: box.w * 0.22, c: dark });
+    patches.push({ x: box.x0 + box.w * 0.12, y: box.y0 + box.h * 0.10, r: box.w * 0.16, c: accent });
+    patches.push({ x: box.x0 + box.w * 0.44, y: box.y1 + 0.2, r: box.w * 0.22, c: accent });
   } else if (pattern === 'tortie') {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       patches.push({
         x: box.x0 + rand() * box.w, y: box.y0 + rand() * box.h,
-        r: box.w * (0.16 + rand() * 0.18), c: accent,
+        r: box.w * (0.13 + rand() * 0.15), c: accent,
       });
     }
   } else if (pattern === 'bicolor') {
-    patches.push({ x: box.x0 + box.w * 0.5, y: box.y0 + box.h * 0.12, r: box.w * 0.52, c: base });
+    patches.push({ x: box.x0 + box.w * 0.5, y: box.y0 + box.h * 0.16, r: box.w * 0.56, c: base });
   }
 
   const phase = Math.floor(rand() * 3) + 1;
@@ -105,97 +111,122 @@ export function makeFurFn(cells, look, seed) {
         for (const p of patches) {
           if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) <= p.r) { c = p.c; break; }
         }
-        if (h < 0.10) c = dark;
+        if (h < 0.08) c = dark;
         break;
-      case 'tabby':
-        if ((x + (y % 2 ? 1 : 0) + phase) % 3 === 0 && h < 0.78) c = dark;
-        else if (ny > 0.62 && Math.abs(nx - 0.5) < 0.30) c = light;
-        else if (h < 0.06) c = light;
+      case 'tabby':            // soft bands across the body + forehead
+        if ((y + phase) % 3 === 0 && h < 0.9) c = mix(base, dark, 0.85);
+        else if (ny > 0.60 && Math.abs(nx - 0.5) < 0.30) c = light;
+        else if (h < 0.06) c = mix(base, light, 0.7);
         break;
-      case 'tiger':
-        if ((x + phase) % 2 === 0 && h < 0.9) c = dark;
-        else if (ny > 0.6 && Math.abs(nx - 0.5) < 0.3) c = light;
+      case 'tiger':            // bold every-other-column stripes
+        if ((x + phase) % 3 !== 1 && h < 0.92) c = mix(base, dark, 0.92);
+        else if (ny > 0.58 && Math.abs(nx - 0.5) < 0.26) c = light;
         break;
       case 'classic':
-        if (Math.abs(Math.sin((nx * 4 + ny * 3 + phase) * Math.PI)) > 0.55) c = dark;
+        if (Math.abs(Math.sin((nx * 3.2 + ny * 2.4 + phase) * Math.PI)) > 0.42) c = mix(base, dark, 0.7);
         else if (h < 0.05) c = light;
         break;
-      case 'spotted':
-        if (h < 0.22) c = dark;
-        else if (h > 0.93) c = light;
+      case 'spotted':          // single-cell spots
+        if (h < 0.20) c = mix(base, dark, 0.92);
+        else if (h > 0.94) c = light;
         break;
-      case 'rosette': {
-        const gx = ((x - box.x0) % 3 + 3) % 3, gy = ((y - box.y0) % 3 + 3) % 3;
-        if (gx === 1 && gy === 1) c = dark;
-        else if ((gx === 0 || gx === 2) && gy === 1) c = mix(base, dark, 0.35);
-        else if (h < 0.05) c = light;
+      case 'rosette': {        // 2x2 rosette clusters
+        const gx = ((x - box.x0) % 2 + 2) % 2, gy = ((y - box.y0) % 2 + 2) % 2;
+        if (gx === 0 && gy === 0 && h < 0.72) c = mix(base, dark, 0.9);
+        else if (gx === 1 && gy === 0 && h < 0.35) c = mix(base, dark, 0.35);
+        else if (h < 0.04) c = light;
         break;
       }
       case 'ticked':
-        if ((x + y + phase) % 2 === 0) c = mix(base, dark, 0.45);
-        if (h < 0.12) c = light;
+        if ((x + 2 * y + phase) % 3 === 0) c = mix(base, dark, 0.32);
+        if (h < 0.10) c = light;
         break;
       case 'tuxedo':
-        if (ny > 0.52 && Math.abs(nx - 0.5) < 0.26) c = light;
-        else if (ny > 0.78 && Math.abs(nx - 0.5) < 0.36) c = light;
-        else if (ny < 0.5) c = dark;
+        if (ny > 0.50 && Math.abs(nx - 0.5) < 0.24) c = light;
+        else if (ny > 0.76 && Math.abs(nx - 0.5) < 0.34) c = light;
+        else if (ny < 0.46) c = mix(base, dark, 0.8);
         else c = base;
         break;
       case 'bicolor':
-        c = ny < 0.46 ? base : light;
-        if (ny > 0.42 && ny < 0.56 && h < 0.4) c = base;
+        c = ny < 0.44 ? base : light;
+        if (ny > 0.40 && ny < 0.54 && h < 0.4) c = base;
         break;
       case 'point':
-        if (ny < 0.30) c = mix(dark, base, 0.25);
-        else if (ny > 0.86) c = mix(dark, base, 0.45);
+        if (ny < 0.26) c = mix(dark, base, 0.22);
+        else if (ny > 0.84) c = mix(dark, base, 0.42);
         else c = light;
         break;
       case 'wolf':
-        c = ny < 0.45 ? mix(base, dark, 0.45) : base;
-        if (ny > 0.55 && Math.abs(nx - 0.5) < 0.26) c = light;
-        if (h < 0.08) c = dark;
+        c = ny < 0.42 ? mix(base, dark, 0.42) : base;
+        if (ny > 0.52 && Math.abs(nx - 0.5) < 0.24) c = light;
+        if (h < 0.07) c = dark;
         break;
       default:
         c = base;
-        if (h < 0.07) c = light;
-        else if (h > 0.94) c = dark;
+        if (h < 0.06) c = mix(base, light, 0.6);
+        else if (h > 0.95) c = mix(base, dark, 0.5);
     }
-    // ears and the very top of the head pick up a touch of the accent
-    if (ny < 0.14) c = mix(c, dark, 0.18);
     return c;
   };
 }
 
+/* ---------------------------------------------------------------- deco */
+/** Map "x,y" -> role for one silhouette. */
+export function roleMap(deco) {
+  const map = new Map();
+  for (const [x, y, role] of deco || []) map.set(x + ',' + y, role);
+  return map;
+}
+
+/** Head box derived from the deco layer (eyes + nose), so the glow, the pop
+ *  scale and the faint pre-completion hint always agree with the face. */
+export function faceBox(cells, deco) {
+  const roles = roleMap(deco);
+  const eyes = [];
+  let nose = null;
+  for (const [x, y] of cells) {
+    const r = roles.get(x + ',' + y);
+    if (r === 'eye') eyes.push([x, y]);
+    if (r === 'nose') nose = [x, y];
+  }
+  const box = bboxOf(cells);
+  if (!eyes.length) {
+    return { cx: box.x0 + box.w / 2, cy: box.y0 + box.h * 0.28, r: Math.min(box.w, box.h) * 0.22, box };
+  }
+  const cx = (eyes[0][0] + eyes[eyes.length - 1][0] + 1) / 2;
+  const ey = eyes[0][1] + 0.5;
+  const span = Math.abs(eyes[eyes.length - 1][0] - eyes[0][0]) + 1;
+  const r = Math.max(1.6, span * 1.35);
+  const cy = nose ? (ey + nose[1] + 0.5) / 2 - 0.15 : ey;
+  return { cx, cy, r, box, eyes, nose };
+}
+
 /* ---------------------------------------------------------------- tiles */
-function tile(ctx, x, y, color, a, scale = 1) {
+/** One pixel of the finished cat: a full square of flat fur colour, so the
+ *  silhouette stays continuous and reads as pixel art (the play-time blocks
+ *  keep their own chunky tile look). */
+function pixel(ctx, x, y, color, a) {
   if (a <= 0.01) return;
-  const inset = 0.02 + (1 - scale) * 0.5;
-  const cx = x + inset, cy = y + inset, cw = 1 - inset * 2;
   ctx.save();
   ctx.globalAlpha = a;
-  const g = ctx.createLinearGradient(0, cy, 0, cy + cw);
-  g.addColorStop(0, lighten(color, 0.24));
-  g.addColorStop(0.5, color);
-  g.addColorStop(1, darken(color, 0.20));
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.roundRect(cx, cy, cw, cw, 0.12);
-  ctx.fill();
-  // gloss
-  ctx.fillStyle = 'rgba(255,255,255,0.26)';
-  ctx.beginPath();
-  ctx.roundRect(cx + 0.10, cy + 0.09, cw * 0.62, 0.12, 0.055);
-  ctx.fill();
-  // pixel seam
-  ctx.strokeStyle = 'rgba(70,40,25,0.24)';
-  ctx.lineWidth = 0.030;
-  ctx.beginPath();
-  ctx.roundRect(cx, cy, cw, cw, 0.12);
-  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, 1.001, 1.001);
   ctx.restore();
 }
 
-function boundaryPath(cells, radius = 0.2) {
+function cellsPathOf(cells) {
+  const set = new Set(cells.map(([x, y]) => x + ',' + y));
+  const p = new Path2D();
+  for (const [x, y] of cells) {
+    if (!set.has(x + ',' + (y - 1))) { p.moveTo(x, y); p.lineTo(x + 1, y); }
+    if (!set.has(x + ',' + (y + 1))) { p.moveTo(x, y + 1); p.lineTo(x + 1, y + 1); }
+    if (!set.has(x - 1 + ',' + y)) { p.moveTo(x, y); p.lineTo(x, y + 1); }
+    if (!set.has(x + 1 + ',' + y)) { p.moveTo(x + 1, y); p.lineTo(x + 1, y + 1); }
+  }
+  return p;
+}
+
+function outerPath(cells, radius = 0.20) {
   const set = new Set(cells.map(([x, y]) => x + ',' + y));
   const p = new Path2D();
   const r = radius;
@@ -212,22 +243,9 @@ function boundaryPath(cells, radius = 0.2) {
   return p;
 }
 
-/** Protruding top cells are ears: give them a little inner-ear patch. */
-function earCells(cells) {
-  const box = bboxOf(cells);
-  const set = new Set(cells.map(([x, y]) => x + ',' + y));
-  const out = [];
-  for (const [x, y] of cells) {
-    if (y > box.y0 + Math.max(1, Math.round(box.h * 0.18))) continue;
-    const L = set.has(x - 1 + ',' + y), R = set.has(x + 1 + ',' + y), U = set.has(x + ',' + (y - 1));
-    if (!U && (!L || !R)) out.push([x, y, !L && !R]);
-  }
-  return out;
-}
-
 /* ----------------------------------------------------------------- face */
-function px(ctx, x, y, w, h, color, a = 1, r = 0.03) {
-  if (a <= 0.01) return;
+function px(ctx, x, y, w, h, color, a = 1, r = 0.04) {
+  if (a <= 0.01 || w <= 0 || h <= 0) return;
   ctx.save();
   ctx.globalAlpha = a;
   ctx.fillStyle = color;
@@ -237,163 +255,149 @@ function px(ctx, x, y, w, h, color, a = 1, r = 0.03) {
   ctx.restore();
 }
 
-const snap = (v) => Math.round(v * 4) / 4;
-
-/**
- * Chunky pixel face drawn straight onto the block mosaic: a soft light face
- * mask, square eyes with glints, a heart nose, a w mouth, blush and whiskers.
- */
-export function drawPixelFace(ctx, look, head, a = 1, scale = 1, opts = {}) {
-  if (a <= 0.01) return;
-  const r = head.r;
-  const style = look.eye || 'round';
-  const mouth = look.mouth || 'smile';
-  ctx.save();
-  ctx.globalAlpha = 1;
-  ctx.translate(head.cx, head.cy);
-  ctx.scale(scale, scale);
-  ctx.translate(-head.cx, -head.cy);
-
-  // on dark fur the face needs a pale patch to read at all
-  if (opts.dark) {
-    const g = ctx.createRadialGradient(head.cx, head.cy + r * 0.1, r * 0.05, head.cx, head.cy + r * 0.1, r * 0.92);
-    g.addColorStop(0, hexA('#FFFDF6', 0.62 * a));
-    g.addColorStop(0.72, hexA('#FFFDF6', 0.34 * a));
-    g.addColorStop(1, hexA('#FFFDF6', 0));
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(head.cx, head.cy + r * 0.12, r * 0.95, r * 0.82, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  const eyeSize = Math.max(0.28, Math.min(0.72, Math.round(r * 0.28 * 8) / 8));
-  const ex = Math.max(eyeSize * 1.2, r * 0.37);
-  const ey = head.cy - r * 0.02;
-  const lw = Math.max(0.045, r * 0.042);
-
-  // --- eyes
-  for (const side of [-1, 1]) {
-    const cx = snap(head.cx + side * ex);
-    const cy = snap(ey);
-    const isWink = style === 'wink' && side < 0;
-    if (style === 'happy' || isWink) {
-      // ^ closed happy eye (chunky pixels)
-      const p = eyeSize * 0.55;
-      px(ctx, cx - p * 1.55, cy + p * 0.45, p, p, INK, a, 0.07);
-      px(ctx, cx - p * 0.55, cy - p * 0.55, p, p, INK, a, 0.07);
-      px(ctx, cx + p * 0.55, cy + p * 0.45, p, p, INK, a, 0.07);
-    } else if (style === 'sleepy') {
-      px(ctx, cx - eyeSize * 0.75, cy - eyeSize * 0.12, eyeSize * 1.5, eyeSize * 0.28, INK, a, 0.08);
-      px(ctx, cx - eyeSize * 0.28, cy + eyeSize * 0.26, eyeSize * 0.5, eyeSize * 0.14, INK, a * 0.8, 0.05);
-    } else if (style === 'star') {
-      const p = eyeSize * 0.42;
-      px(ctx, cx - p * 0.5, cy - p * 1.5, p, p, INK, a, 0.05);
-      px(ctx, cx - p * 1.5, cy - p * 0.5, p, p, INK, a, 0.05);
-      px(ctx, cx + p * 0.5, cy - p * 0.5, p, p, INK, a, 0.05);
-      px(ctx, cx - p * 0.5, cy + p * 0.5, p, p, INK, a, 0.05);
-      px(ctx, cx - p * 0.5, cy - p * 0.5, p, p, '#FFFFFF', a, 0.04);
-    } else {
-      // round eye: a chunky rounded square with a glint
-      px(ctx, cx - eyeSize * 0.46, cy - eyeSize * 0.62, eyeSize * 0.92, eyeSize * 1.24, INK, a, eyeSize * 0.5);
-      px(ctx, cx - eyeSize * 0.26, cy - eyeSize * 0.34, eyeSize * 0.34, eyeSize * 0.34, '#FFFFFF', a * 0.95, eyeSize * 0.16);
-      px(ctx, cx + eyeSize * 0.06, cy + eyeSize * 0.22, eyeSize * 0.14, eyeSize * 0.14, 'rgba(255,255,255,0.55)', a, eyeSize * 0.07);
-    }
-  }
-
-  // --- nose (little heart)
-  const ny = snap(head.cy + r * 0.16);
-  ctx.save();
-  ctx.globalAlpha = a;
-  ctx.fillStyle = PINK;
-  ctx.beginPath();
-  ctx.moveTo(head.cx - r * 0.12, ny);
-  ctx.quadraticCurveTo(head.cx - r * 0.12, ny - r * 0.09, head.cx - r * 0.05, ny - r * 0.05);
-  ctx.quadraticCurveTo(head.cx, ny - r * 0.015, head.cx + r * 0.05, ny - r * 0.05);
-  ctx.quadraticCurveTo(head.cx + r * 0.12, ny - r * 0.09, head.cx + r * 0.12, ny);
-  ctx.quadraticCurveTo(head.cx + r * 0.07, ny + r * 0.10, head.cx, ny + r * 0.13);
-  ctx.quadraticCurveTo(head.cx - r * 0.07, ny + r * 0.10, head.cx - r * 0.12, ny);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(120,50,55,0.55)';
-  ctx.lineWidth = lw * 0.5;
-  ctx.stroke();
-  ctx.restore();
-
-  // --- mouth
-  const my = ny + r * 0.26;
-  ctx.save();
-  ctx.globalAlpha = a;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = lw;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  if (mouth === 'open') {
-    // small open mouth with a tongue peeking out
-    ctx.beginPath();
-    ctx.moveTo(head.cx - r * 0.11, my - r * 0.02);
-    ctx.quadraticCurveTo(head.cx, my + r * 0.14, head.cx + r * 0.11, my - r * 0.02);
-    ctx.quadraticCurveTo(head.cx, my - r * 0.06, head.cx - r * 0.11, my - r * 0.02);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(86,32,40,0.95)';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.fillStyle = PINK;
-    ctx.ellipse(head.cx, my + r * 0.055, r * 0.055, r * 0.04, 0, 0, Math.PI * 2);
-    ctx.fill();
+/** One pixel eye, drawn inside its own cell. */
+function drawEye(ctx, look, x, y, a, side) {
+  const style = side === 'left' && look.eye === 'wink' ? 'happy' : (look.eye || 'round');
+  const cx = x + 0.5, cy = y + 0.5;
+  if (style === 'happy') {
+    // ^ closed happy eye: three chunky pixels
+    const p = 0.22;
+    px(ctx, cx - p * 1.5, cy + p * 0.35, p, p, INK, a, 0.06);
+    px(ctx, cx - p * 0.5, cy - p * 0.75, p, p, INK, a, 0.06);
+    px(ctx, cx + p * 0.5, cy + p * 0.35, p, p, INK, a, 0.06);
+  } else if (style === 'sleepy') {
+    px(ctx, cx - 0.30, cy - 0.06, 0.60, 0.14, INK, a, 0.07);
+    px(ctx, cx - 0.10, cy + 0.18, 0.20, 0.07, INK, a * 0.7, 0.035);
+  } else if (style === 'star') {
+    const p = 0.20;
+    px(ctx, cx - p / 2, cy - p * 1.5, p, p, INK, a, 0.05);
+    px(ctx, cx - p * 1.5, cy - p / 2, p, p, INK, a, 0.05);
+    px(ctx, cx + p * 0.5, cy - p / 2, p, p, INK, a, 0.05);
+    px(ctx, cx - p / 2, cy + p * 0.5, p, p, INK, a, 0.05);
+    px(ctx, cx - p / 2, cy - p / 2, p, p, '#FFFFFF', a, 0.04);
   } else {
-    ctx.beginPath();
-    ctx.moveTo(head.cx - r * 0.15, my - r * 0.04);
-    ctx.quadraticCurveTo(head.cx - r * 0.075, my + r * 0.07, head.cx, my - r * 0.01);
-    ctx.quadraticCurveTo(head.cx + r * 0.075, my + r * 0.07, head.cx + r * 0.15, my - r * 0.04);
-    ctx.stroke();
+    // round eye: a tall rounded square with a big glint
+    px(ctx, cx - 0.26, cy - 0.32, 0.52, 0.64, INK, a, 0.22);
+    px(ctx, cx - 0.15, cy - 0.20, 0.20, 0.20, '#FFFFFF', a * 0.95, 0.09);
+    px(ctx, cx + 0.02, cy + 0.12, 0.09, 0.09, 'rgba(255,255,255,0.6)', a, 0.04);
   }
-
-  // --- blush
-  for (const side of [-1, 1]) {
-    ctx.globalAlpha = a * 0.5;
-    ctx.fillStyle = PINK;
-    ctx.beginPath();
-    ctx.roundRect(snap(head.cx + side * r * 0.74) - r * 0.15, snap(head.cy + r * 0.30), r * 0.30, r * 0.16, r * 0.07);
-    ctx.fill();
-  }
-
-  // --- whiskers
-  const wl = Math.max(0.028, r * 0.02);
-  for (const pass of [0, 1]) {
-    ctx.globalAlpha = a * (pass ? 0.30 : 0.16);
-    ctx.strokeStyle = pass ? 'rgba(255,255,255,0.9)' : INK;
-    ctx.lineWidth = wl;
-    for (const side of [-1, 1]) {
-      for (let i = -1; i <= 1; i += 2) {
-        const sx = head.cx + side * r * 0.88;
-        const sy = head.cy + r * (0.36 + i * 0.13) + (pass ? wl * 0.55 : 0);
-        const exx = head.cx + side * r * (1.20 + Math.abs(i) * 0.02);
-        const eyy = head.cy + r * (0.32 + i * 0.20) + (pass ? wl * 0.55 : 0);
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(exx, eyy);
-        ctx.stroke();
-      }
-    }
-  }
-  ctx.restore();
-  ctx.restore();
 }
 
-function hexA(hex, a) {
-  const h = hex.replace('#', '');
-  const v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
-  const r = parseInt(v.slice(0, 2), 16), g = parseInt(v.slice(2, 4), 16), b = parseInt(v.slice(4, 6), 16);
-  return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, a))})`;
+/**
+ * Paint the pixel face from the deco layer: eyes, nose, mouth, blush and a
+ * hint of whiskers. Everything sits inside its cell so it stays crisp.
+ */
+export function drawDecoFace(ctx, cells, deco, look, a = 1, opts = {}) {
+  if (a <= 0.01) return;
+  const roles = roleMap(deco);
+  const eyes = [];
+  let nose = null;
+  let mouth = null;
+  for (const [x, y] of cells) {
+    const role = roles.get(x + ',' + y);
+    if (role === 'eye') eyes.push([x, y]);
+    else if (role === 'nose') nose = [x, y];
+    else if (role === 'mouth') mouth = [x, y];
+  }
+  if (!eyes.length) return;
+  ctx.save();
+  ctx.globalAlpha = 1;
+
+  // pale muzzle so the face reads on dark fur too
+  const box = faceBox(cells, deco);
+  if (opts.dark) {
+    // on black / dark fur the muzzle needs a pale patch, but a small one:
+    // a big wash turns the whole head into a ghost
+    const g = ctx.createRadialGradient(box.cx, box.cy + box.r * 0.12, box.r * 0.12,
+      box.cx, box.cy + box.r * 0.12, box.r * 0.78);
+    g.addColorStop(0, 'rgba(255,250,240,' + 0.34 * a + ')');
+    g.addColorStop(0.7, 'rgba(255,250,240,' + 0.16 * a + ')');
+    g.addColorStop(1, 'rgba(255,250,240,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(box.cx, box.cy + box.r * 0.14, box.r * 0.86, box.r * 0.72, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const sorted = eyes.slice().sort((p, q) => p[0] - q[0]);
+  sorted.forEach(([x, y], i) => {
+    const side = sorted.length > 1 && i === 0 ? 'left' : 'right';
+    drawEye(ctx, look, x, y, a, side);
+  });
+
+  if (nose) {
+    const cx = nose[0] + 0.5, cy = nose[1] + 0.42;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = PINK;
+    ctx.beginPath();
+    ctx.moveTo(cx - 0.20, cy - 0.06);
+    ctx.lineTo(cx + 0.20, cy - 0.06);
+    ctx.lineTo(cx, cy + 0.16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(150,70,80,0.45)';
+    ctx.lineWidth = 0.03;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (mouth) {
+    const cx = mouth[0] + 0.5, cy = mouth[1] + 0.22;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.strokeStyle = opts.dark ? '#FFF3E4' : INK;
+    ctx.lineWidth = 0.055;
+    ctx.lineCap = 'round';
+    if (look.mouth === 'open') {
+      ctx.fillStyle = 'rgba(96,42,50,0.92)';
+      ctx.beginPath();
+      ctx.moveTo(cx - 0.22, cy);
+      ctx.quadraticCurveTo(cx, cy + 0.30, cx + 0.22, cy);
+      ctx.quadraticCurveTo(cx, cy - 0.04, cx - 0.22, cy);
+      ctx.fill();
+      ctx.fillStyle = PINK_DEEP;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 0.15, 0.09, 0.06, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(cx - 0.26, cy);
+      ctx.quadraticCurveTo(cx - 0.13, cy + 0.22, cx, cy);
+      ctx.quadraticCurveTo(cx + 0.13, cy + 0.22, cx + 0.26, cy);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // blush on the cheek cells beside the eyes
+  if (eyes.length > 1) {
+    const xs = eyes.map((e) => e[0]);
+    const ey = eyes[0][1];
+    for (const dir of [-1, 1]) {
+      const cheekX = dir < 0 ? Math.min(...xs) - 0.55 : Math.max(...xs) + 1.55;
+      const key = Math.floor(cheekX) + ',' + (ey + 1);
+      if (!roles.has(key) && !cells.some(([x, y]) => x + ',' + y === key)) continue;
+      ctx.save();
+      ctx.globalAlpha = a * 0.42;
+      ctx.fillStyle = PINK;
+      ctx.beginPath();
+      ctx.ellipse(cheekX + 0.5, ey + 1.55, 0.30, 0.17, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  ctx.restore();
 }
 
 /* ------------------------------------------------------------ main draw */
 /**
- * opts: { cells, look, seed, progress=1, alpha=1, outline=true, face=1,
- *         gloss=true, big, stagger=true }
+ * opts: { cells, deco, look, seed, progress=1, alpha=1, outline=true,
+ *         face=1, big, stagger=true, faceOnly }
  * The context must already be scaled so 1 unit = 1 cell.
  */
 export function drawPixelCat(ctx, opts) {
-  const { cells, look } = opts;
+  const { cells, deco, look } = opts;
   if (!cells || !cells.length) return;
   const seed = opts.seed || look.pattern || 'cat';
   const progress = opts.progress == null ? 1 : opts.progress;
@@ -401,8 +405,11 @@ export function drawPixelCat(ctx, opts) {
   if (alpha <= 0.01 || progress <= 0.001) return;
   const big = Boolean(opts.big || look.big);
   const fur = makeFurFn(cells, look, seed);
+  const roles = roleMap(deco);
+  const pal = look.pal;
+  const light = pal[1] || lighten(pal[0], 0.3);
+  const dark = pal[2] || darken(pal[0], 0.3);
   const box = bboxOf(cells);
-  const { head } = catHead(cells, look);
   const cx = box.x0 + box.w / 2, cy = box.y0 + box.h / 2;
   const maxD = Math.hypot(box.w / 2, box.h / 2) || 1;
 
@@ -418,22 +425,39 @@ export function drawPixelCat(ctx, opts) {
       t = progress;
     }
     if (t <= 0.01) continue;
-    const ease = t * t * (3 - 2 * t);
-    tile(ctx, x, y, fur(x, y), alpha * Math.min(1, t * 1.6), 0.72 + 0.28 * ease);
+    const role = roles.get(x + ',' + y);
+    let color;
+    if (role === 'light') color = light;
+    else if (role === 'dark') color = mix(pal[0], dark, 0.72);
+    else if (role === 'pink') color = mix(PINK, light, 0.25);
+    else color = fur(x, y);
+    pixel(ctx, x, y, color, alpha * Math.min(1, t * 3));
   }
 
-  // soft inner-ear patch on the protruding ear cells (above the tiles)
-  for (const [x, y, both] of earCells(cells)) {
+  // one soft light over the whole fur so the flat pixels get depth without
+  // breaking the silhouette into separate tiles
+  const lg = ctx.createLinearGradient(0, box.y0, 0, box.y1 + 1);
+  lg.addColorStop(0, 'rgba(255,255,255,0.22)');
+  lg.addColorStop(0.45, 'rgba(255,255,255,0.03)');
+  lg.addColorStop(1, 'rgba(70,35,20,0.14)');
+  ctx.save();
+  ctx.globalAlpha = alpha * clamp(progress * 1.4, 0, 1);
+  ctx.fillStyle = lg;
+  ctx.fill(cellsPathOf(cells));
+  ctx.restore();
+
+  // inner-ear patch on the pink cells
+  for (const [x, y] of cells) {
+    if (roles.get(x + ',' + y) !== 'pink') continue;
     const t = clamp((progress - 0.1) / 0.5, 0, 1);
     if (t <= 0) continue;
     ctx.save();
-    ctx.globalAlpha = alpha * t * 0.9;
-    ctx.fillStyle = mix(PINK, look.pal[1] || '#fff', 0.35);
+    ctx.globalAlpha = alpha * t * 0.95;
+    ctx.fillStyle = mix(PINK, PINK_DEEP, 0.25);
     ctx.beginPath();
-    const w = both ? 0.46 : 0.34;
-    ctx.moveTo(x + 0.5 - w / 2, y + 0.30);
-    ctx.lineTo(x + 0.5 + w / 2, y + 0.30);
-    ctx.lineTo(x + 0.5, y + 0.78);
+    ctx.moveTo(x + 0.22, y + 0.22);
+    ctx.lineTo(x + 0.78, y + 0.22);
+    ctx.lineTo(x + 0.5, y + 0.86);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -447,12 +471,12 @@ export function drawPixelCat(ctx, opts) {
       ctx.globalAlpha = alpha * oa;
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
-      const path = boundaryPath(cells, 0.22);
-      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-      ctx.lineWidth = 0.20;
+      const path = outerPath(cells, 0.20);
+      ctx.strokeStyle = 'rgba(255,255,255,0.88)';
+      ctx.lineWidth = 0.15;
       ctx.stroke(path);
       ctx.strokeStyle = OUTLINE;
-      ctx.lineWidth = 0.10;
+      ctx.lineWidth = 0.075;
       ctx.stroke(path);
       ctx.restore();
     }
@@ -460,15 +484,50 @@ export function drawPixelCat(ctx, opts) {
 
   // face pops last
   if (opts.face !== false) {
-    const fa = clamp((progress - 0.45) / 0.45, 0, 1);
+    const fa = clamp((progress - 0.42) / 0.5, 0, 1);
     if (fa > 0.01) {
-      const pop = 1 + 0.10 * Math.sin(Math.PI * Math.min(1, fa * 1.2)) - 0.04 * (1 - fa);
-      const hx = clamp(Math.round(head.cx), box.x0, box.x1);
-      const hy = clamp(Math.round(head.cy), box.y0, box.y1);
-      drawPixelFace(ctx, look, head, alpha * fa, pop, { dark: luminance(fur(hx, hy)) < 0.44 });
+      const box2 = faceBox(cells, deco);
+      const hx = clamp(Math.round(box2.cx), box.x0, box.x1);
+      const hy = clamp(Math.round(box2.cy), box.y0, box.y1);
+      drawDecoFace(ctx, cells, deco, look, alpha * fa, { dark: luminance(fur(hx, hy)) < 0.44, big });
     }
   }
 
+  ctx.restore();
+}
+
+/** A whisper of the face on the empty board: tells you where the head goes. */
+export function drawFaceHint(ctx, cells, deco, look, a = 0.18) {
+  if (a <= 0.01) return;
+  const roles = roleMap(deco);
+  ctx.save();
+  ctx.globalAlpha = 1;
+  for (const [x, y] of cells) {
+    const role = roles.get(x + ',' + y);
+    if (role === 'eye') {
+      px(ctx, x + 0.30, y + 0.26, 0.40, 0.48, 'rgba(90,58,40,' + a + ')', 1, 0.16);
+    } else if (role === 'nose') {
+      ctx.globalAlpha = a * 1.3;
+      ctx.fillStyle = 'rgba(214,110,120,1)';
+      ctx.beginPath();
+      ctx.moveTo(x + 0.34, y + 0.38);
+      ctx.lineTo(x + 0.66, y + 0.38);
+      ctx.lineTo(x + 0.5, y + 0.58);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    } else if (role === 'pink') {
+      ctx.globalAlpha = a * 0.9;
+      ctx.fillStyle = 'rgba(232,120,150,1)';
+      ctx.beginPath();
+      ctx.moveTo(x + 0.28, y + 0.26);
+      ctx.lineTo(x + 0.72, y + 0.26);
+      ctx.lineTo(x + 0.5, y + 0.76);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
   ctx.restore();
 }
 

@@ -31,6 +31,17 @@ function grabOf(piece) {
   return { x: best[0], y: best[1] };
 }
 
+
+/** Bring a tray card into view (the tray scrolls once a stage has 12+ pieces). */
+async function cardRect(page, id) {
+  await page.evaluate((pid) => {
+    const card = document.querySelector(`#tray [data-piece="${pid}"]`);
+    if (card) card.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, id);
+  await sleep(90);
+  return page.evaluate((pid) => window.__buzz.pieceScreenRect(pid), id);
+}
+
 async function state(page) {
   return page.evaluate(() => {
     const m = window.__buzz.model();
@@ -57,7 +68,7 @@ async function orientToSolution(page, id) {
 }
 
 async function placeByTap(page, id) {
-  const card = await page.evaluate((pid) => window.__buzz.pieceScreenRect(pid), id);
+  const card = await cardRect(page, id);
   if (!card) throw new Error('no tray card ' + id);
   await page.mouse.click(card.x + card.w / 2, card.y + card.h / 2);
   await sleep(120);
@@ -77,7 +88,7 @@ async function placeByTap(page, id) {
 /** drag a tray piece and drop it `off` cells away from the exact spot:
  *  the magnet must still land it on a valid slot. */
 async function placeByDrag(page, id, off = { x: 0, y: 0 }) {
-  const card = await page.evaluate((pid) => window.__buzz.pieceScreenRect(pid), id);
+  const card = await cardRect(page, id);
   await page.mouse.click(card.x + card.w / 2, card.y + card.h / 2);
   await sleep(120);
   await orientToSolution(page, id);
@@ -131,34 +142,31 @@ async function solveStage(page, { firstDrag = null } = {}) {
     await page.screenshot({ path: `${OUT}/buzz-puzzle-b2-play.png` });
 
     // ---- 3. finger-lift drag + magnet snap ----
-    // put the first piece down, then drag a second one straight onto its cells:
-    // that spot is occupied, so only a magnet snap can land.
+    // put the first piece down, then drag a second one so that the finger is
+    // exactly one cell away from its real slot: only a magnet snap can land it.
     const ids = (await state(page)).pieces.map((p) => p.id);
     await placeByTap(page, ids[0]);
-    const occupied = (await state(page)).pieces.find((p) => p.id === ids[0]);
-    const occCells = xform(occupied.cells, occupied.sol.rot, occupied.sol.flip).map(([x, y]) => [x + occupied.sol.x, y + occupied.sol.y]);
-    const occKey = new Set(occCells.map(([x, y]) => x + ',' + y));
 
     const demoId = ids[1];
-    const card = await page.evaluate((pid) => window.__buzz.pieceScreenRect(pid), demoId);
+    const card = await cardRect(page, demoId);
     await page.mouse.click(card.x + card.w / 2, card.y + card.h / 2);
     await sleep(120);
     await orientToSolution(page, demoId);
     const demoPiece = (await state(page)).pieces.find((p) => p.id === demoId);
-    const demoShape = xform(demoPiece.cells, demoPiece.rot, demoPiece.flip);
-    const demoGrab = grabOf(demoPiece);
-    // anchor that overlaps the placed piece
-    let anchor = null;
-    for (const [cx, cy] of occCells) {
-      for (const [sx, sy] of demoShape) {
-        const ax = cx - sx, ay = cy - sy;
-        if (demoShape.every(([px, py]) => px + ax >= 0 && py + ay >= 0)) { anchor = { x: ax, y: ay }; break; }
+    const g = grabOf(demoPiece);
+    // pick a finger position that misses (does not fit) but sits one cell away
+    // from a slot that does fit: only a magnet snap can recover it
+    const anchor = await page.evaluate(([pid, sx, sy]) => {
+      const around = [[1, 0], [0, 1], [2, 0], [0, 2], [-1, 0], [0, -1]];
+      for (const [dx, dy] of around) {
+        if (!window.__buzz.fitsAt(pid, sx + dx, sy + dy)) return { x: sx + dx, y: sy + dy };
       }
-      if (anchor) break;
-    }
-    if (!anchor) throw new Error('could not build an overlapping drop target');
-    const target = await page.evaluate(([x, y]) => window.__buzz.cellScreenRect(x, y), [anchor.x + demoGrab.x, anchor.y + demoGrab.y]);
-    const cardStart = await page.evaluate((pid) => window.__buzz.pieceScreenRect(pid), demoId);
+      return null;
+    }, [demoId, demoPiece.sol.x, demoPiece.sol.y]);
+    if (!anchor) throw new Error('could not find a near-miss anchor');
+    const target = await page.evaluate(([x, y]) => window.__buzz.cellScreenRect(x, y),
+      [anchor.x + g.x, anchor.y + g.y]);
+    const cardStart = await cardRect(page, demoId);
     await page.mouse.move(cardStart.x + cardStart.w / 2, cardStart.y + cardStart.h / 2);
     await page.mouse.down();
     await sleep(60);
@@ -168,7 +176,9 @@ async function solveStage(page, { firstDrag = null } = {}) {
     const mid = await page.evaluate(() => ({ hand: window.__buzz.hand(), hover: window.__buzz.hover() }));
     if (!mid.hand) throw new Error('finger-lift hand missing while dragging');
     if (!mid.hover || !mid.hover.ok) throw new Error('magnet snapshot did not find a landing zone: ' + JSON.stringify(mid));
-    if (!mid.hover.magnet) throw new Error('landing zone was not a magnet snap: ' + JSON.stringify(mid.hover));
+    if (mid.hover.x !== demoPiece.sol.x || mid.hover.y !== demoPiece.sol.y) {
+      throw new Error(`magnet snapped to (${mid.hover.x},${mid.hover.y}) instead of (${demoPiece.sol.x},${demoPiece.sol.y})`);
+    }
     report.push(`drag: hand at (${mid.hand.x},${mid.hand.y}) floats above the finger / magnet snap to (${mid.hover.x},${mid.hover.y})`);
     await page.screenshot({ path: `${OUT}/buzz-puzzle-b2-drag.png` });
     await page.mouse.up();
@@ -204,7 +214,7 @@ async function solveStage(page, { firstDrag = null } = {}) {
 
     // ---- 5. tap the selected tray piece again -> 90° rotation ----
     const secondId = ids2[1];
-    const card2 = await page.evaluate((pid) => window.__buzz.pieceScreenRect(pid), secondId);
+    const card2 = await cardRect(page, secondId);
     await page.mouse.click(card2.x + card2.w / 2, card2.y + card2.h / 2);
     await sleep(120);
     const rot0 = (await state(page)).pieces.find((p) => p.id === secondId).rot;
@@ -249,6 +259,7 @@ async function solveStage(page, { firstDrag = null } = {}) {
     await page.waitForTimeout(900);
     const cards = await page.locator('#catalog-grid .cat-card').count();
     if (cards !== 130) throw new Error('catalogue cards ' + cards);
+    await page.screenshot({ path: `${OUT}/buzz-puzzle-catalog.png` });
     await page.locator('#catalog-grid .cat-card').first().click();
     await page.waitForTimeout(400);
     if (!(await page.locator('.detail-info h3').count())) throw new Error('catalogue detail did not open');

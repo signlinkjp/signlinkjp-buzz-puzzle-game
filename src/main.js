@@ -20,6 +20,8 @@ const $ = (id) => document.getElementById(id);
 
 /** How far above the thumb a dragged piece floats (CSS px). */
 const LIFT_PX = 84;
+/** How far the magnetic snap reaches, in board cells (small high-res cells). */
+const SNAP_CELLS = 1.8;
 const DRAG_START_PX = 7;
 const speciesMap = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
 
@@ -315,8 +317,8 @@ function buildTray() {
     card.className = 'piece-card';
     card.dataset.piece = piece.id;
     const canvas = document.createElement('canvas');
-    canvas.width = 68 * dpr();
-    canvas.height = 60 * dpr();
+    canvas.width = 60 * dpr();
+    canvas.height = 54 * dpr();
     card.appendChild(canvas);
     const badge = document.createElement('span');
     badge.className = 'rot-badge';
@@ -331,16 +333,19 @@ function buildTray() {
 
 function refreshTray() {
   if (!game) return;
+  let keep = null;
   for (const card of $('tray').children) {
     const piece = Game.pieceById(game.model, card.dataset.piece);
     if (!piece) continue;
     card.classList.toggle('selected', game.model.selectedId === piece.id);
+    if (game.model.selectedId === piece.id) keep = card;
     card.classList.toggle('used', Boolean(piece.at));
     const badge = card.querySelector('.rot-badge');
     if (badge) badge.textContent = piece.at ? '✓' : piece.flip ? '⇄' : '';
     const canvas = card.querySelector('canvas');
     if (canvas) drawPieceThumb(canvas, piece, piece.color, dpr());
   }
+  if (keep) keep.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const hint = $('hint-n');
   if (hint) hint.textContent = game.model.hints;
 }
@@ -472,7 +477,7 @@ function bestPlacement(piece, ix, iy) {
     for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
       const d = Math.hypot(dx, dy);
-      if (d > 1.45) continue;
+      if (d > SNAP_CELLS) continue;
       const x = ix + dx, y = iy + dy;
       if (!Game.fits(game.model, piece, x, y)) continue;
       if (!best || d < best.dist) best = { x, y, dist: d, magnet: true };
@@ -773,7 +778,7 @@ function showWin(stars, record, newly) {
   ctx.save();
   ctx.translate((560 - bw * cell) / 2 - x0 * cell, (440 - bh * cell) / 2 - y0 * cell);
   ctx.scale(cell, cell);
-  drawPixelCat(ctx, { cells: stage.cells, look: lookOf(stage.species), big: stage.kind === 'fusion', seed: stage.id, progress: 1 });
+  drawPixelCat(ctx, { cells: stage.cells, deco: stage.deco, look: lookOf(stage.species), big: stage.kind === 'fusion', seed: stage.id, progress: 1 });
   ctx.restore();
   backdrop.querySelector('#win-home').onclick = () => { closeSheet(); goHome(); };
   backdrop.querySelector('#win-next').onclick = () => {
@@ -1310,6 +1315,11 @@ async function boot() {
       return { x: r.left + l.originX + x * l.cell, y: r.top + l.originY + y * l.cell, w: l.cell, h: l.cell };
     },
     select: (id) => { if (game) { game.model.selectedId = id; refreshTray(); } },
+    fitsAt: (id, x, y) => {
+      if (!game) return false;
+      const piece = Game.pieceById(game.model, id);
+      return piece ? Game.fits(game.model, piece, x, y) : false;
+    },
     drag: () => (game ? game.drag : null),
     hover: () => (game ? game.hover : null),
     hand: () => (game ? game.hand : null),

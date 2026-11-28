@@ -32,6 +32,7 @@ export function isCollected(state, speciesId) {
 
 /** A fusion stage needs every cat it is built from to be in the catalogue. */
 export function fusionNeeds(stage) {
+  if (Array.isArray(stage.needs)) return stage.needs;
   return (stage.pieces || []).map((p) => p.species).filter(Boolean);
 }
 

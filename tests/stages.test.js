@@ -93,14 +93,49 @@ test('every kitten has a harder custom variant that also tiles', () => {
   }
 });
 
-test('fusion boards are built from cats that exist and fit the board', () => {
+test('fusion boards are big-cat silhouettes cut into small pieces', () => {
   const ids = new Set(SPECIES.map((s) => s.id));
   for (const stage of FUSION_STAGES) {
-    assert.ok(stage.pieces.length >= 3 && stage.pieces.length <= 5);
+    assert.ok(stage.pieces.length >= 9 && stage.pieces.length <= 15, `${stage.id} pieces ${stage.pieces.length}`);
+    assert.ok(ids.has(stage.species), `${stage.id} unknown species ${stage.species}`);
+    assert.ok(stage.cells.length >= 65 && stage.cells.length <= 110, `${stage.id} board ${stage.cells.length}`);
+    const target = new Set(stage.cells.map(([x, y]) => x + ',' + y));
     for (const piece of stage.pieces) {
-      assert.ok(ids.has(piece.species), `${stage.id} unknown species ${piece.species}`);
+      assert.ok(piece.cells.length >= 4 && piece.cells.length <= 7, `${stage.id}/${piece.id} size`);
+      for (const [x, y] of xform(piece.cells, piece.sol.rot, piece.sol.flip)) {
+        assert.ok(target.has((x + piece.sol.x) + ',' + (y + piece.sol.y)), `${stage.id}/${piece.id} leaves the board`);
+      }
     }
-    assert.ok(stage.cells.length >= 60, `${stage.id} board too small`);
+  }
+});
+
+test('high-resolution cat art: every stage is 8-14 cells wide with 45-110 cells', () => {
+  for (const stage of STAGES) {
+    assert.ok(stage.w >= 8 && stage.w <= 14, `${stage.id} width ${stage.w}`);
+    assert.ok(stage.h >= 8 && stage.h <= 14, `${stage.id} height ${stage.h}`);
+    assert.ok(stage.cells.length >= 45, `${stage.id} only ${stage.cells.length} cells`);
+    assert.ok(stage.cells.length <= 110, `${stage.id} ${stage.cells.length} cells`);
+    for (const piece of stage.pieces) {
+      assert.ok(piece.cells.length >= 4 && piece.cells.length <= 7, `${stage.id}/${piece.id} is ${piece.cells.length} cells`);
+    }
+  }
+});
+
+test('every cat carries a readable pixel face in its deco layer', () => {
+  for (const stage of STAGES) {
+    const target = new Set(stage.cells.map(([x, y]) => x + ',' + y));
+    const count = (role) => stage.deco.filter(([, , r]) => r === role).length;
+    assert.equal(count('eye'), 2, `${stage.id} needs exactly two eyes`);
+    assert.equal(count('nose'), 1, `${stage.id} needs one nose`);
+    assert.equal(count('mouth'), 1, `${stage.id} needs one mouth`);
+    assert.ok(count('pink') >= 2, `${stage.id} needs inner ears`);
+    for (const [x, y] of stage.deco) {
+      assert.ok(target.has(x + ',' + y), `${stage.id} deco outside the cat`);
+    }
+    const eyes = stage.deco.filter(([, , r]) => r === 'eye');
+    const nose = stage.deco.find(([, , r]) => r === 'nose');
+    assert.ok(Math.abs(eyes[0][0] - eyes[1][0]) >= 2, `${stage.id} eyes too close`);
+    assert.ok(nose[1] > eyes[0][1], `${stage.id} nose must sit below the eyes`);
   }
 });
 
