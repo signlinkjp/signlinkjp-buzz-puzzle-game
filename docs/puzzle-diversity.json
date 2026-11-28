@@ -1,0 +1,123 @@
+{
+  "before": {
+    "stages": 152,
+    "layoutGroups": [],
+    "layoutPairs": 0,
+    "inventoryGroups": [],
+    "inventoryPairs": 0,
+    "similar": {
+      "all": {
+        "pairs": 0,
+        "compared": 11476
+      },
+      "sameBreed": {
+        "pairs": 0,
+        "compared": 630
+      },
+      "differentCount": {
+        "pairs": 0,
+        "compared": 11033
+      },
+      "sameBreedDifferentPose": {
+        "pairs": 0,
+        "compared": 630
+      },
+      "sameDifficulty": {
+        "pairs": 0,
+        "compared": 2483
+      },
+      "differentBreed": {
+        "pairs": 0,
+        "compared": 10846
+      },
+      "sameCount": {
+        "pairs": 0,
+        "compared": 443
+      },
+      "4Pieces": {
+        "pairs": 0,
+        "compared": 3
+      },
+      "6Pieces": {
+        "pairs": 0,
+        "compared": 28
+      },
+      "10Pieces": {
+        "pairs": 0,
+        "compared": 21
+      },
+      "5Pieces": {
+        "pairs": 0,
+        "compared": 10
+      }
+    },
+    "similarPairs": [],
+    "untidy": [],
+    "worst": {
+      "value": 0.578,
+      "a": "chatora-2",
+      "b": "maine_coon-2"
+    }
+  },
+  "after": {
+    "stages": 152,
+    "layoutGroups": [],
+    "layoutPairs": 0,
+    "inventoryGroups": [],
+    "inventoryPairs": 0,
+    "similar": {
+      "all": {
+        "pairs": 0,
+        "compared": 11476
+      },
+      "sameBreed": {
+        "pairs": 0,
+        "compared": 630
+      },
+      "differentCount": {
+        "pairs": 0,
+        "compared": 11033
+      },
+      "sameBreedDifferentPose": {
+        "pairs": 0,
+        "compared": 630
+      },
+      "sameDifficulty": {
+        "pairs": 0,
+        "compared": 2483
+      },
+      "differentBreed": {
+        "pairs": 0,
+        "compared": 10846
+      },
+      "sameCount": {
+        "pairs": 0,
+        "compared": 443
+      },
+      "4Pieces": {
+        "pairs": 0,
+        "compared": 3
+      },
+      "6Pieces": {
+        "pairs": 0,
+        "compared": 28
+      },
+      "10Pieces": {
+        "pairs": 0,
+        "compared": 21
+      },
+      "5Pieces": {
+        "pairs": 0,
+        "compared": 10
+      }
+    },
+    "similarPairs": [],
+    "untidy": [],
+    "worst": {
+      "value": 0.578,
+      "a": "chatora-2",
+      "b": "maine_coon-2"
+    }
+  },
+  "changed": []
+}

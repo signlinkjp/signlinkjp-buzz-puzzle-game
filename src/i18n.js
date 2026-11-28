@@ -103,7 +103,7 @@ puzzleDone|完成|Done|完成|完成|완성|Hecho|Pronto|Terminé|Fertig|Fatto|�
 resetDone|記録をリセットしました。|Progress reset.|已重置记录|已重置紀錄|기록을 초기화했어요|Progreso reiniciado|Progresso redefinido|Progression réinitialisée|Fortschritt zurückgesetzt|Progressi azzerati|รีเซ็ตแล้ว|Progres direset
 confirmReset|すべての記録をリセットしますか？|Reset all progress?|要重置全部记录吗？|要重置全部紀錄嗎？|모든 기록을 초기화할까요?|¿Borrar todo?|Apagar tudo?|Tout effacer ?|Alles löschen?|Azzerare tutto?|ล้างทั้งหมด?|Hapus semua?
 welcomeTagline|パズルで猫に会おう！|Piece by piece, meet the cats!|用拼图遇见猫咪！|用拼圖遇見貓咪！|퍼즐로 고양이를 만나요!|¡Conoce gatos con puzles!|Conheça gatos com puzzles!|Rencontre les chats !|Triff die Katzen!|Incontra i gatti!|พบแมวด้วยปริศนา!|Temui kucing!
-catsAndPoses|14種の猫と8つのポーズ|14 cats · 8 poses|14种猫・8种姿势|14種貓・8種姿勢|14종 고양이·8가지 자세|14 gatos · 8 poses|14 gatos · 8 poses|14 chats · 8 poses|14 Katzen · 8 Posen|14 gatti · 8 pose|แมว 14 ชนิด · 8 ท่า|14 kucing · 8 pose
+catsAndPoses|14種の猫と10のポーズ・全152面|14 cats · 10 poses · 152 boards|14种猫・10种姿势・152关|14種貓・10種姿勢・152關|14종 고양이·10가지 자세·152스테이지|14 gatos · 10 poses · 152 niveles|14 gatos · 10 poses · 152 fases|14 chats · 10 poses · 152 niveaux|14 Katzen · 10 Posen · 152 Level|14 gatti · 10 pose · 152 livelli|แมว 14 ชนิด · 10 ท่า · 152 ด่าน|14 kucing · 10 pose · 152 level
 playHero|ミケであそぶ|Play Calico|和三花猫玩|和三花貓玩|삼색이로 플레이|Jugar con tricolor|Jogar com tricolor|Jouer la tricolore|Mit der Glückskatze|Gioca con la tricolore|เล่นกับแมวสามสี|Main kucing belang
 catalogHint|クリアした猫が図鑑に載ります|Cleared cats join the book|通关的猫会进图鉴|通關的貓會進圖鑑|완료한 고양이가 도감에|Los gatos superados entran|Gatos concluídos entram|Les chats terminés entrent|Geschaffte Katzen kommen ins Buch|I gatti completati entrano|แมวที่ผ่านจะเข้าสารานุกรม|Kucing selesai masuk buku
 dailyDesc|今日のパズルに挑戦|Try today’s puzzle|挑战今日拼图|挑戰今日拼圖|오늘의 퍼즐|El puzle de hoy|O quebra-cabeça de hoje|Le puzzle du jour|Das Rätsel von heute|Il puzzle di oggi|ปริศนาวันนี้|Teka-teki hari ini
@@ -156,7 +156,7 @@ achFifty|50ステージ|Fifty stages|50关|50關|50스테이지|Cincuenta nivele
 achFiftyDesc|ステージを50こクリア|Clear fifty stages|通关50关|通關50關|50스테이지 완료|Supera cincuenta|Conclua cinquenta|Termine cinquante|Schaffe fünfzig|Completa cinquanta|ผ่าน 50 ด่าน|Selesaikan 50 level
 achHundred|100ステージ|Hundred stages|100关|100關|100스테이지|Cien niveles|Cem fases|Cent niveaux|Hundert Level|Cento livelli|100 ด่าน|100 level
 achHundredDesc|ステージを100こクリア|Clear a hundred stages|通关100关|通關100關|100스테이지 완료|Supera cien|Conclua cem|Termine cent|Schaffe hundert|Completa cento|ผ่าน 100 ด่าน|Selesaikan 100 level
-achPoses|8つのポーズ|Eight poses|8种姿势|8種姿勢|8가지 자세|Ocho poses|Oito poses|Huit poses|Acht Posen|Otto pose|8 ท่า|8 pose
+achPoses|10のポーズ|Ten poses|10种姿势|10種姿勢|10가지 자세|Diez poses|Dez poses|Dix poses|Zehn Posen|Dieci pose|10 ท่า|10 pose
 achPosesDesc|すべてのポーズを1回ずつ|Try every pose once|每种姿势都玩一次|每種姿勢都玩一次|모든 자세를 한 번씩|Prueba cada pose|Experimente cada pose|Essaie chaque pose|Jede Pose einmal|Prova ogni posa|ลองทุกท่า|Coba semua pose
 achBreed|コンプリート|One cat complete|完成一只猫|完成一隻貓|한 마리 완성|Un gato completo|Um gato completo|Un chat complet|Eine Katze komplett|Un gatto completo|แมวครบ|Satu kucing lengkap
 achBreedDesc|1種の全ポーズをクリア|All poses of one cat|一只猫全部姿势|一隻貓全部姿勢|한 고양이 모든 자세|Todas las poses de un gato|Todas as poses de um gato|Toutes les poses d’un chat|Alle Posen einer Katze|Tutte le pose di un gatto|ทุกท่าของแมวตัวเดียว|Semua pose satu kucing
@@ -174,6 +174,66 @@ achQuiz|クイズ10問|Ten quiz answers|答对10题|答對10題|퀴즈 10문제|
 achQuizDesc|クイズに10問正解|Answer ten quiz questions|答对10道|答對10道|퀴즈 10문제 정답|Acierta diez|Acerte dez|Dix bonnes réponses|Zehn richtig|Dieci corrette|ตอบถูก 10 ข้อ|Jawab benar 10
 achPro|プレミアム|Premium|高级版|高級版|프리미엄|Premium|Premium|Premium|Premium|Premium|พรีเมียม|Premium
 achProDesc|プレミアムを解放|Unlock Premium|解锁高级版|解鎖高級版|프리미엄 해제|Activa Premium|Ative o Premium|Active Premium|Premium freischalten|Attiva Premium|ปลดล็อกพรีเมียม|Buka Premium
+startFirstPuzzle|はじめてのパズルへ|Start your first puzzle|开始第一个拼图|開始第一個拼圖|첫 퍼즐 시작|Empieza tu primer puzle|Comece seu primeiro quebra-cabeça|Commence ton premier puzzle|Starte dein erstes Puzzle|Inizia il tuo primo puzzle|เริ่มปริศนาแรก|Mulai teka-teki pertama
+practiceStep1|ピースを指で持って、猫の形へ運ぼう|Hold a piece and carry it onto the cat|拖动拼块到猫咪身上|拖動拼塊到貓咪身上|조각을 끌어 고양이 위에 놓기|Arrastra una pieza al gato|Arraste uma peça até o gato|Glisse une pièce sur le chat|Ziehe ein Teil auf die Katze|Trascina un pezzo sul gatto|ลากชิ้นไปบนแมว|Seret keping ke kucingnya
+practiceStep2|回転ボタンで向きを変えられるよ|Use the rotate button to turn a piece|用旋转按钮改方向|用旋轉按鈕改方向|회전 버튼으로 방향 바꾸기|Gira la pieza con el botón|Gire a peça com o botão|Tourne la pièce avec le bouton|Drehe das Teil mit dem Knopf|Ruota il pezzo con il pulsante|หมุนชิ้นด้วยปุ่ม|Putar keping dengan tombol
+practiceComplete|練習完了！|Practice complete!|练习完成！|練習完成！|연습 완료!|¡Práctica completada!|Prática concluída!|Exercice terminé !|Übung geschafft!|Esercizio completato!|ฝึกเสร็จแล้ว!|Latihan selesai!
+skipPractice|練習をスキップ|Skip practice|跳过练习|略過練習|연습 건너뛰기|Saltar práctica|Pular prática|Passer l’exercice|Übung überspringen|Salta esercizio|ข้ามการฝึก|Lewati latihan
+next|次へ|Next|下一步|下一步|다음|Siguiente|Próximo|Suivant|Weiter|Avanti|ต่อไป|Lanjut
+nextStage|次へ|Next|下一步|下一步|다음|Siguiente|Próximo|Suivant|Weiter|Avanti|ต่อไป|Lanjut
+noHintBadge|ノーヒント|NO HINT|无提示|無提示|무힌트|SIN PISTAS|SEM DICAS|SANS INDICE|OHNE TIPP|SENZA AIUTI|ไม่ใช้คำใบ้|TANPA PETUNJUK
+noHintGuide|ヒントなしで完成させよう|Finish the board without hints|不用提示完成|不用提示完成|힌트 없이 완성하기|Termina sin pistas|Termine sem dicas|Termine sans indice|Löse ohne Tipp|Finisci senza aiuti|ทำโดยไม่ใช้คำใบ้|Selesaikan tanpa petunjuk
+noHintClear|ノーヒントクリア！|No-hint clear!|无提示通关！|無提示通關！|무힌트 클리어!|¡Sin pistas!|Sem dicas!|Sans indice !|Ohne Tipp geschafft!|Senza aiuti!|ไม่ใช้คำใบ้!|Tanpa petunjuk!
+bestMoves|最少操作|Best moves|最少步数|最少步數|최소 조작|Mejor marca|Melhor marca|Meilleur score|Bestwert|Miglior risultato|สถิติที่ดีที่สุด|Rekor langkah
+noHintChallenge|ノーヒントチャレンジ|No-hint challenge|无提示挑战|無提示挑戰|무힌트 도전|Reto sin pistas|Desafio sem dicas|Défi sans indice|Herausforderung ohne Tipp|Sfida senza aiuti|ชาเลนจ์ไม่ใช้คำใบ้|Tantangan tanpa petunjuk
+noHintDesc|ヒントを使わず、少ない操作で完成させよう。|Complete the board without hints, in as few moves as you can.|不用提示，用更少步数完成。|不用提示，用更少步數完成。|힌트 없이 적은 조작으로 완성하기.|Termina sin pistas y con menos movimientos.|Termine sem dicas e com menos movimentos.|Termine sans indice en un minimum de coups.|Löse ohne Tipp mit wenigen Zügen.|Completa senza aiuti e con poche mosse.|ทำโดยไม่ใช้คำใบ้และใช้ขั้นตอนน้อยลง|Selesaikan tanpa petunjuk dengan langkah sedikit.
+noHintStart|挑戦する|Try it|挑战|挑戰|도전|Intentar|Tentar|Essayer|Versuchen|Prova|ลองเลย|Coba
+byLevel|レベル別|By level|按难度|按難度|난이도별|Por nivel|Por nível|Par niveau|Nach Stufe|Per livello|ตามระดับ|Per level
+favorites|お気に入り|Favorites|收藏|收藏|즐겨찾기|Favoritos|Favoritos|Favoris|Favoriten|Preferiti|รายการโปรด|Favorit
+favoritesHint|ねこパークでお気に入りを登録できます。|Mark favorites in the cat park.|可在猫咪公园标记收藏。|可在貓咪公園標記收藏。|고양이 공원에서 즐겨찾기를 등록하세요.|Marca favoritos en el parque.|Marque favoritos no parque.|Ajoute des favoris dans le parc.|Markiere Favoriten im Park.|Segna i preferiti nel parco.|ตั้งรายการโปรดได้ในสวนแมว|Tandai favorit di taman kucing.
+tryNext|次のおすすめ|Try next|下一个推荐|下一個推薦|다음 추천|Siguiente reto|Próximo desafio|À essayer ensuite|Nächstes Puzzle|Prossimo consiglio|ลองอันต่อไป|Coba berikutnya
+favoritesOnly|お気に入りのみ|Favorites only|仅收藏|僅收藏|즐겨찾기만|Solo favoritos|Só favoritos|Favoris seulement|Nur Favoriten|Solo preferiti|เฉพาะรายการโปรด|Hanya favorit
+runTogether|一緒に走る|Run together|一起奔跑|一起奔跑|함께 달리기|Correr juntos|Correr juntos|Courir ensemble|Gemeinsam rennen|Corriamo insieme|วิ่งด้วยกัน|Lari bersama
+runTogetherDone|みんなで走ろう！|Let’s run together!|一起跑吧！|一起跑吧！|다 같이 달려요!|¡A correr todos!|Vamos correr juntos!|Courons ensemble !|Los, alle rennen!|Corriamo insieme!|วิ่งด้วยกันเลย!|Ayo lari bersama!
+nameYourCat|名前をつける|Name your cat|给猫咪起名|給貓咪取名|이름 짓기|Ponle un nombre|Dê um nome|Donne un nom|Namen geben|Dai un nome|ตั้งชื่อแมว|Beri nama
+favorite|お気に入り|Favorite|收藏|收藏|즐겨찾기|Favorito|Favorito|Favori|Favorit|Preferito|โปรด|Favorit
+parkActivities|いつもの動き|Park activities|日常动作|日常動作|평소 동작|Movimientos|Movimentos|Mouvements|Bewegungen|Movimenti|ท่าปกติ|Gerakan taman
+parkDecorations|パークの飾り|Park decorations|公园装饰|公園裝飾|공원 장식|Decoración|Decoração|Décorations|Parkdeko|Decorazioni|ของตกแต่งสวน|Dekorasi taman
+storeAway|しまう|Store away|收起|收起|치우기|Guardar|Guardar|Ranger|Wegräumen|Metti via|เก็บ|Simpan
+left|左|Left|左|左|왼쪽|Izquierda|Esquerda|Gauche|Links|Sinistra|ซ้าย|Kiri
+center|中央|Center|中间|中間|가운데|Centro|Centro|Centre|Mitte|Centro|กลาง|Tengah
+right|右|Right|右|右|오른쪽|Derecha|Direita|Droite|Rechts|Destra|ขวา|Kanan
+locked|未獲得|Locked|未获得|未獲得|미획득|Bloqueado|Bloqueado|Verrouillé|Gesperrt|Bloccato|ยังไม่ได้|Terkunci
+collectedFlags|集めた国旗|Collected flags|收集的国旗|收集的國旗|모은 국기|Banderas reunidas|Bandeiras coletadas|Drapeaux réunis|Gesammelte Flaggen|Bandiere raccolte|ธงที่สะสม|Bendera terkumpul
+noFlags|まだありません|None yet|还没有|還沒有|아직 없음|Aún no hay|Ainda não|Aucun|Noch keine|Ancora nessuna|ยังไม่มี|Belum ada
+quizBeginner|入門|Beginner|入门|入門|입문|Principiante|Iniciante|Débutant|Einsteiger|Principiante|ขั้นต้น|Pemula
+quizAdvanced|上級|Advanced|高级|高級|상급|Avanzado|Avançado|Avancé|Fortgeschritten|Avanzato|ขั้นสูง|Lanjutan
+quizLocked|パズルをクリアするとクイズが始まります。|Complete a puzzle to unlock the quiz.|通关后可以答题。|通關後可以答題。|퍼즐을 완료하면 퀴즈가 열려요.|Completa un puzle para el quiz.|Complete um quebra-cabeça para o quiz.|Termine un puzzle pour le quiz.|Löse ein Puzzle für das Quiz.|Completa un puzzle per il quiz.|ผ่านปริศนาแล้วเล่นแบบทดสอบ|Selesaikan teka-teki untuk kuis.
+quizFamily|この猫のなかまは？|Which family is this cat?|这只猫属于哪类？|這隻貓屬於哪類？|이 고양이의 분류는?|¿A qué familia pertenece?|A que família pertence?|À quelle famille appartient-il ?|Zu welcher Familie gehört sie?|A quale famiglia appartiene?|แมวนี้อยู่ในกลุ่มไหน|Keluarga mana?
+quizRegion|この猫の地域は？|Which region is this cat from?|这只猫来自哪个地区？|這隻貓來自哪個地區？|이 고양이의 지역은?|¿De qué región es?|De que região é?|De quelle région vient-il ?|Aus welcher Region stammt sie?|Da quale regione viene?|แมวนี้มาจากภูมิภาคไหน|Dari wilayah mana?
+quizRarity|この猫のレア度は？|How rare is this cat?|这只猫的稀有度？|這隻貓的稀有度？|이 고양이의 희귀도는?|¿Qué rareza tiene?|Qual a raridade?|Quelle rareté ?|Wie selten ist sie?|Quanto è raro?|แมวนี้หายากแค่ไหน|Seberapa langka?
+quizFlag|この猫の国旗は？|Which flag belongs to this cat?|这只猫的国旗？|這隻貓的國旗？|이 고양이의 국기는?|¿Qué bandera es?|Qual bandeira?|Quel drapeau ?|Welche Flagge?|Quale bandiera?|ธงของแมวนี้|Bendera mana?
+quizFamilyHouse|家猫|House cat|家猫|家貓|집고양이|Gato doméstico|Gato doméstico|Chat domestique|Hauskatze|Gatto domestico|แมวบ้าน|Kucing rumahan
+quizFamilyBig|大型ネコ科|Big cat|大型猫科|大型貓科|대형 고양잇과|Gran felino|Grande felino|Grand félin|Großkatze|Grande felino|แมวป่าใหญ่|Kucing besar
+pieceLift|ピースの高さ|Piece lift|拼块高度|拼塊高度|조각 높이|Altura de la pieza|Altura da peça|Hauteur de la pièce|Teile anheben|Altezza del pezzo|ความสูงชิ้น|Tinggi keping
+liftLow|低め|Low|低|低|낮게|Baja|Baixa|Basse|Niedrig|Bassa|ต่ำ|Rendah
+liftNormal|標準|Normal|标准|標準|보통|Normal|Normal|Normal|Normal|Normale|ปกติ|Normal
+liftHigh|高め|High|高|高|높게|Alta|Alta|Haute|Hoch|Alta|สูง|Tinggi
+snapSensitivity|吸着感度|Snap sensitivity|吸附灵敏度|吸附靈敏度|붙는 감도|Sensibilidad de encaje|Sensibilidade de encaixe|Sensibilité d’aimantation|Einrastempfindlichkeit|Sensibilità di aggancio|ความไวการดูด|Kepekaan tempel
+snapLow|弱め|Low|弱|弱|약하게|Suave|Suave|Faible|Schwach|Debole|อ่อน|Lemah
+snapNormal|標準|Normal|标准|標準|보통|Normal|Normal|Normal|Normal|Normale|ปกติ|Normal
+snapHigh|強め|High|强|強|강하게|Fuerte|Forte|Forte|Stark|Forte|แรง|Kuat
+poseBeckon|招き|Beckon|招手|招手|손 흔들기|Saludo|Aceno|Salut|Winken|Saluto|โบกมือ|Lambaian
+poseGroom|毛づくろい|Groom|舔毛|舔毛|털고르기|Aseo|Higiene|Toilette|Putzen|Toelettatura|เลียขน|Merawat bulu
+achNoHint|ノーヒントクリア|No-hint clear|无提示通关|無提示通關|무힌트 클리어|Sin pistas|Sem dicas|Sans indice|Ohne Tipp|Senza aiuti|ไม่ใช้คำใบ้|Tanpa petunjuk
+achNoHintDesc|ヒントなしで1ステージ完成|Finish a stage without hints|不用提示完成一关|不用提示完成一關|힌트 없이 스테이지 완료|Termina un nivel sin pistas|Complete uma fase sem dicas|Termine un niveau sans indice|Ein Level ohne Tipp lösen|Completa un livello senza aiuti|ผ่านด่านโดยไม่ใช้คำใบ้|Selesaikan level tanpa petunjuk
+decorFlower|花壇|Flower bed|花坛|花壇|화단|Parterre|Canteiro|Massif de fleurs|Blumenbeet|Aiuola|แปลงดอกไม้|Taman bunga
+decorTree|木|Tree|树|樹|나무|Árbol|Árvore|Arbre|Baum|Albero|ต้นไม้|Pohon
+decorFence|フェンス|Fence|栅栏|柵欄|울타리|Valla|Cerca|Clôture|Zaun|Recinto|รั้ว|Pagar
+decorPlayset|遊具|Play equipment|游乐设施|遊樂設施|놀이기구|Tobogán|Brinquedo|Jeu|Spielgerät|Giochi|เครื่องเล่น|Perosotan
+decorBench|ベンチ|Bench|长椅|長椅|벤치|Banco|Banco|Banc|Bank|Panchina|ม้านั่ง|Bangku
+decorPond|池|Pond|池塘|池塘|연못|Estanque|Lago|Bassin|Teich|Laghetto|สระน้ำ|Kolam
+decorHouse|猫小屋|Cat house|猫屋|貓屋|고양이 집|Caseta|Casinha|Maisonnette|Katzenhaus|Casetta|บ้านแมว|Rumah kucing
 `.trim();
 
 const EXTRA = {};

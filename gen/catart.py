@@ -177,9 +177,27 @@ def in_poly(polyline):
 
 
 # --------------------------------------------------------------- skeletons
-def skeleton(pose, big=False):
+
+def _chunky(sk, pose):
+    """Widen the neck and rump a little for very small (4-6 piece) boards.
+
+    At a third of the usual resolution a slim neck can shrink to a single
+    cell and the kitten reads as a stick; this keeps the little boards round.
+    """
+    sk = dict(sk)
+    nx, ny, nrx, nry = sk['neck']
+    sk['neck'] = (nx, ny, max(nrx, 1.38), max(nry, 1.24))
+    cx, cy, crx, cry = sk['chest']
+    sk['chest'] = (cx, cy, crx * 1.16, cry)
+    if sk.get('torso_path'):
+        mid = sum(x for x, _ in sk['torso_path']) / len(sk['torso_path'])
+        sk['torso_path'] = [(mid + (x - mid) * 1.10, y) for x, y in sk['torso_path']]
+    return sk
+def skeleton(pose, big=False, chunky=False):
     """Anchors in unit space (16 x 12).  Big cats keep the head but stretch."""
     g = 1.10 if big else 1.0
+    if chunky:
+        return _chunky(skeleton(pose, big), pose)
     hx_s = 2.36 if big else 2.42
     hy_s = 2.15 if big else 2.20
 
@@ -202,22 +220,26 @@ def skeleton(pose, big=False):
                         (7.80, 10.58), (8.90, 10.66), (9.72, 10.00), (9.96, 8.85), (9.55, 7.50),
                         (8.55, 6.55), (7.10, 6.05), (5.80, 5.55), (5.10, 5.05)],
         )
-    if pose == 1:      # stand
+    if pose == 1:      # stand (arched back, deep chest, tucked belly)
         return dict(
-            head=(3.85, 3.20, 2.34 if not big else 2.30, 2.15 if not big else 2.10), angle=0.01,
-            neck=(4.85, 5.20, 1.12, 1.06),
-            chest=(5.35, 6.45, 1.45 * g, 1.80 * g),
-            body=(7.45, 6.80, 2.25 * g, 1.72 * g),
-            haunch=(9.15, 6.90, 1.85 * g, 1.80 * g),
-            legs=[(4.85, 8.00, 4.82, 11.05, .40), (5.68, 8.05, 5.74, 11.05, .42),
-                  (8.70, 8.05, 8.65, 11.05, .44), (9.55, 8.05, 9.63, 11.05, .46)],
-            paws=[(4.80, 11.16, .50, .34), (5.76, 11.16, .52, .36),
-                  (8.62, 11.16, .54, .36), (9.66, 11.16, .56, .38)],
-            tail=[(10.95, 6.45), (11.85, 5.85), (12.55, 4.60), (12.70, 3.35)],
-            tail_w=.66, taper=.10, tip=.46,
-            ear_far=[(4.30, 1.65), (5.10, .20), (6.05, 2.20)],
-            ear_near=[(1.62, 2.30), (2.28, .15), (3.50, 1.80)],
-            torso='stand', big=big,
+            head=(3.66, 3.00, 2.14 if not big else 2.16, 1.98 if not big else 1.98), angle=0.02,
+            neck=(4.60, 5.00, 1.02, 1.08),
+            chest=(5.10, 6.30, 1.40 * g, 1.70 * g),
+            body=(7.00, 6.10, 2.10 * g, 1.50 * g),
+            haunch=(8.95, 6.25, 1.66 * g, 1.62 * g),
+            legs=[(4.86, 7.06, 4.80, 10.72, .30), (5.58, 7.10, 5.62, 10.72, .32),
+                  (9.02, 6.95, 9.18, 10.48, .38), (9.62, 6.90, 9.46, 10.52, .42)],
+            paws=[(4.74, 10.86, .40, .26), (5.64, 10.86, .42, .27),
+                  (9.14, 10.60, .42, .27), (9.50, 10.64, .44, .28)],
+            tail=[(9.92, 5.50), (10.62, 4.80), (11.18, 3.80), (11.30, 2.88)],
+            tail_w=.56, taper=.30, tip=.30,
+            ear_far=[(4.16, 1.62), (4.94, .30), (5.84, 2.10)],
+            ear_near=[(1.52, 2.22), (2.16, .28), (3.36, 1.72)],
+            torso='stand', big=big, legs_in_path=False,
+            torso_path=[(4.74, 4.70), (5.90, 4.44), (7.30, 4.42), (8.60, 4.60), (9.52, 5.06),
+                        (9.94, 5.90), (9.96, 6.96), (9.60, 7.82), (8.96, 8.06), (8.36, 7.66),
+                        (7.44, 7.36), (6.40, 7.22), (5.42, 7.24), (4.72, 7.02), (4.28, 6.42),
+                        (4.32, 5.56)],
         )
     if pose == 2:      # loaf
         return dict(
@@ -237,39 +259,46 @@ def skeleton(pose, big=False):
                         (7.50, 7.42), (8.90, 7.36), (9.80, 6.90), (10.02, 5.90), (9.58, 5.00),
                         (8.50, 4.72), (7.10, 4.80), (5.80, 5.00), (4.90, 4.98)],
         )
-    if pose == 3:      # walk
+    if pose == 3:      # walk (soft sway, front and back legs paired)
         return dict(
-            head=(3.85, 3.25, 2.34 if not big else 2.30, 2.15 if not big else 2.10), angle=-0.03,
-            neck=(4.85, 5.25, 1.12, 1.06),
-            chest=(5.40, 6.60, 1.50 * g, 1.85 * g),
-            body=(7.38, 6.85, 2.14 * g, 1.92 * g),
-            haunch=(9.10, 6.95, 1.92 * g, 1.88 * g),
-            legs=[(4.85, 8.00, 3.80, 11.00, .40), (5.68, 8.05, 6.65, 11.00, .42),
-                  (8.75, 8.05, 9.90, 11.00, .44), (9.60, 8.05, 8.50, 11.00, .46)],
-            paws=[(3.68, 11.12, .48, .32), (6.76, 11.12, .48, .32),
-                  (10.02, 11.12, .52, .34), (8.38, 11.12, .54, .36)],
-            tail=[(11.00, 6.50), (11.95, 5.95), (12.55, 4.65), (12.60, 3.35)],
-            tail_w=.68, taper=.06, tip=.48,
-            ear_far=[(4.30, 1.70), (5.10, -.05), (6.05, 2.25)],
-            ear_near=[(1.62, 2.35), (2.28, 0.00), (3.50, 1.85)],
-            torso='walk', big=big,
+            head=(3.72, 3.06, 2.14 if not big else 2.16, 1.98 if not big else 1.98), angle=-0.05,
+            neck=(4.64, 5.06, 1.02, 1.06),
+            chest=(5.14, 6.34, 1.40 * g, 1.68 * g),
+            body=(7.02, 6.12, 2.08 * g, 1.52 * g),
+            haunch=(8.96, 6.28, 1.68 * g, 1.64 * g),
+            legs=[(4.90, 7.04, 4.14, 10.60, .30), (5.60, 7.10, 6.36, 10.60, .32),
+                  (9.04, 6.96, 9.42, 10.44, .38), (9.64, 6.92, 8.96, 10.44, .42)],
+            paws=[(4.04, 10.74, .40, .26), (6.44, 10.74, .42, .27),
+                  (9.48, 10.58, .42, .27), (8.88, 10.58, .44, .28)],
+            tail=[(9.94, 5.44), (10.74, 4.76), (11.36, 3.74), (11.48, 2.82)],
+            tail_w=.56, taper=.22, tip=.30,
+            ear_far=[(4.20, 1.64), (4.98, .24), (5.88, 2.14)],
+            ear_near=[(1.58, 2.26), (2.22, .22), (3.42, 1.76)],
+            torso='walk', big=big, legs_in_path=False,
+            torso_path=[(4.78, 4.76), (5.92, 4.46), (7.30, 4.44), (8.58, 4.62), (9.50, 5.08),
+                        (9.92, 5.92), (9.94, 6.98), (9.58, 7.84), (8.94, 8.08), (8.34, 7.68),
+                        (7.42, 7.38), (6.38, 7.24), (5.40, 7.26), (4.70, 7.04), (4.26, 6.44),
+                        (4.30, 5.58)],
         )
-    if pose == 4:      # stretch
+    if pose == 4:      # stretch (chest low, rump high, rounded arch)
         return dict(
-            head=(2.80, 5.40, 2.30 if not big else 2.26, 2.12 if not big else 2.06), angle=0.08,
-            neck=(3.95, 6.00, 1.10, 1.04),
-            chest=(5.10, 6.60, 1.42 * g, 1.70 * g),
-            body=(7.75, 5.90, 2.25 * g, 1.68 * g),
-            haunch=(9.70, 5.20, 1.85 * g, 1.90 * g),
-            legs=[(4.70, 7.60, 2.40, 9.25, .40), (5.55, 7.70, 3.42, 9.25, .42),
-                  (9.35, 6.25, 9.30, 9.25, .44), (10.30, 6.15, 10.25, 9.25, .46)],
-            paws=[(2.22, 9.36, .48, .32), (3.62, 9.36, .48, .32),
-                  (9.18, 9.36, .50, .32), (10.42, 9.36, .52, .34)],
-            tail=[(10.75, 4.40), (11.45, 3.10), (11.55, 1.95)],
-            tail_w=.66, taper=.06, tip=.44,
-            ear_far=[(3.20, 3.85), (4.05, 2.15), (4.95, 4.20)],
-            ear_near=[(0.60, 4.45), (1.30, 2.28), (2.45, 4.05)],
-            torso='stretch', big=big,
+            head=(2.78, 5.34, 2.18 if not big else 2.16, 2.02 if not big else 1.98), angle=0.10,
+            neck=(3.90, 5.96, 1.06, 1.04),
+            chest=(5.06, 6.58, 1.38 * g, 1.52 * g),
+            body=(7.55, 5.86, 2.10 * g, 1.52 * g),
+            haunch=(9.48, 5.18, 1.72 * g, 1.74 * g),
+            legs=[(4.66, 7.42, 2.62, 9.22, .36), (5.48, 7.54, 3.58, 9.22, .38),
+                  (9.26, 6.10, 9.22, 9.22, .42), (10.08, 6.02, 10.04, 9.22, .44)],
+            paws=[(2.44, 9.34, .44, .30), (3.74, 9.34, .46, .31),
+                  (9.10, 9.34, .48, .32), (10.18, 9.34, .50, .32)],
+            tail=[(10.56, 4.42), (11.24, 3.18), (11.34, 2.02)],
+            tail_w=.60, taper=.06, tip=.40,
+            ear_far=[(3.10, 3.78), (3.96, 2.12), (4.84, 4.10)],
+            ear_near=[(0.56, 4.38), (1.24, 2.18), (2.40, 3.96)],
+            torso='stretch', big=big, legs_in_path=False,
+            torso_path=[(4.20, 6.02), (4.00, 6.86), (4.28, 7.52), (5.22, 7.86), (6.60, 7.66),
+                        (7.92, 7.30), (9.04, 6.86), (9.96, 6.34), (10.02, 5.42), (9.36, 4.66),
+                        (8.30, 4.60), (7.10, 4.86), (5.96, 5.28), (4.94, 5.62), (4.42, 5.56)],
         )
     if pose == 5:      # sleep (curled up)
         return dict(
@@ -286,22 +315,66 @@ def skeleton(pose, big=False):
             ear_near=[(1.80, 6.55), (2.40, 4.55), (3.60, 6.25)],
             torso='sleep', big=big,
         )
-    if pose == 6:      # jump (leaping)
+    if pose == 6:      # jump (leaping, body curled forward)
         return dict(
-            head=(3.55, 3.05, 2.30 if not big else 2.26, 2.10 if not big else 2.06), angle=-0.12,
-            neck=(4.65, 4.85, 1.12, 1.02),
-            chest=(5.50, 6.10, 1.40 * g, 1.62 * g),
-            body=(7.55, 6.55, 2.05 * g, 1.48 * g),
-            haunch=(9.30, 6.75, 1.72 * g, 1.62 * g),
-            legs=[(5.55, 7.30, 3.95, 8.45, .38), (6.35, 7.40, 4.85, 8.75, .40),
-                  (9.15, 7.55, 10.65, 8.45, .40), (9.85, 7.60, 11.35, 7.95, .42)],
-            paws=[(3.82, 8.56, .44, .28), (4.72, 8.86, .44, .28),
-                  (10.78, 8.56, .44, .28), (11.48, 7.98, .44, .28)],
-            tail=[(10.55, 6.30), (11.45, 5.55), (12.10, 4.55)],
-            tail_w=.60, taper=.08, tip=.42,
-            ear_far=[(4.00, 1.70), (4.85, .25), (5.70, 2.20)],
-            ear_near=[(1.30, 2.30), (1.95, .25), (3.15, 1.95)],
-            torso='jump', big=big,
+            head=(3.50, 3.02, 2.16 if not big else 2.14, 2.00 if not big else 1.96), angle=-0.12,
+            neck=(4.58, 4.82, 1.08, 1.02),
+            chest=(5.44, 6.04, 1.36 * g, 1.50 * g),
+            body=(7.42, 6.44, 1.94 * g, 1.36 * g),
+            haunch=(9.16, 6.66, 1.62 * g, 1.52 * g),
+            legs=[(5.48, 7.14, 4.02, 8.42, .36), (6.26, 7.24, 4.92, 8.72, .38),
+                  (9.02, 7.40, 10.54, 8.42, .38), (9.70, 7.46, 11.22, 7.94, .40)],
+            paws=[(3.90, 8.52, .42, .27), (4.80, 8.82, .42, .27),
+                  (10.66, 8.52, .42, .27), (11.34, 7.96, .42, .27)],
+            tail=[(10.40, 6.24), (11.24, 5.48), (11.96, 4.52)],
+            tail_w=.58, taper=.08, tip=.40,
+            ear_far=[(3.96, 1.66), (4.80, .22), (5.66, 2.16)],
+            ear_near=[(1.28, 2.26), (1.92, .22), (3.10, 1.92)],
+            torso='jump', big=big, legs_in_path=False,
+            torso_path=[(4.20, 5.10), (4.10, 5.94), (4.42, 6.76), (5.34, 7.26), (6.52, 7.20),
+                        (7.72, 7.00), (8.82, 6.80), (9.72, 6.40), (9.98, 5.66), (9.52, 5.00),
+                        (8.44, 4.82), (7.20, 4.96), (6.02, 5.24), (4.96, 5.02)],
+        )
+
+    if pose == 8:      # beckon: sitting with one front paw raised (maneki-neko)
+        return dict(
+            head=(4.24, 2.92, hx_s, hy_s), angle=0.02,
+            neck=(4.94, 5.32, 1.10, 1.02),
+            chest=(5.18, 7.22, 1.42 * g, 1.85 * g),
+            body=(6.80, 8.72, 1.88 * g, 1.84 * g),
+            haunch=(8.40, 8.92, 1.98 * g, 1.98 * g),
+            legs=[(4.72, 8.12, 4.74, 11.02, .40)],
+            paws=[(4.70, 11.14, .52, .36), (6.80, 11.12, .60, .38)],
+            tail=[(9.80, 10.02), (10.72, 9.30), (11.00, 8.12), (10.74, 7.02)],
+            tail_w=.68, taper=.06, tip=.48,
+            ear_far=[(4.56, 1.42), (5.38, .12), (6.38, 1.92)],
+            ear_near=[(1.92, 2.02), (2.56, .08), (3.78, 1.52)],
+            torso='sit', big=big, legs_in_path=True, raised=1,
+            torso_path=[(4.50, 5.18), (4.34, 6.58), (4.36, 8.38), (4.46, 9.78), (4.62, 10.70),
+                        (4.94, 10.90), (5.14, 10.28), (5.44, 10.92), (5.80, 10.74), (6.56, 10.64),
+                        (7.76, 10.56), (8.86, 10.64), (9.68, 9.98), (9.92, 8.83), (9.51, 7.48),
+                        (8.51, 6.53), (7.06, 6.03), (5.76, 5.53), (5.06, 5.03)],
+            arm=[(6.30, 6.50), (7.10, 4.90)], arm_paw=(7.12, 4.58),
+        )
+    if pose == 9:      # groom: sitting, head dipped, one paw lifted to the muzzle
+        return dict(
+            head=(4.06, 3.56, hx_s, hy_s), angle=0.16,
+            neck=(4.78, 5.86, 1.10, 1.04),
+            chest=(5.10, 7.34, 1.42 * g, 1.82 * g),
+            body=(6.72, 8.76, 1.88 * g, 1.84 * g),
+            haunch=(8.34, 8.94, 1.98 * g, 1.98 * g),
+            legs=[(4.68, 8.16, 4.70, 11.02, .40)],
+            paws=[(4.66, 11.14, .52, .36), (6.74, 11.12, .60, .38)],
+            tail=[(9.74, 10.04), (10.64, 9.34), (10.92, 8.18), (10.68, 7.10)],
+            tail_w=.68, taper=.06, tip=.48,
+            ear_far=[(4.40, 2.06), (5.22, .76), (6.22, 2.56)],
+            ear_near=[(1.74, 2.66), (2.38, .72), (3.60, 2.16)],
+            torso='sit', big=big, legs_in_path=True, raised=1,
+            torso_path=[(4.44, 5.30), (4.30, 6.66), (4.34, 8.42), (4.44, 9.80), (4.60, 10.70),
+                        (4.92, 10.90), (5.12, 10.28), (5.42, 10.92), (5.78, 10.74), (6.54, 10.64),
+                        (7.74, 10.56), (8.84, 10.64), (9.66, 9.98), (9.90, 8.83), (9.49, 7.48),
+                        (8.49, 6.53), (7.04, 6.03), (5.74, 5.53), (5.02, 5.12)],
+            arm=[(5.98, 6.28), (6.62, 5.16)], arm_paw=(6.64, 4.94),
         )
 
     # 7: pounce (head low, rump up, tail high)
@@ -324,9 +397,9 @@ def skeleton(pose, big=False):
 
 
 # ---------------------------------------------------------------- painting
-def paint(look, pose, big=False, seed=0):
+def paint(look, pose, big=False, seed=0, chunky=False):
     p = palette(look)
-    sk = skeleton(pose, big)
+    sk = skeleton(pose, big, chunky)
     a = Art()
     pattern = look['pattern']
     ear = look['ear']
@@ -376,11 +449,12 @@ def paint(look, pose, big=False, seed=0):
 
     # --------------------------------------------------------- far legs (behind)
     legs = sk['legs']
+    raised = sk.get('raised')
     for i, (ax, ay, bxx, byy, w) in enumerate(legs):
-        if i % 2:
+        if i % 2 and i != raised:
             a.capsule(ax, ay, bxx, byy, w, p['shade'])
     for i, (px, py, rx, ry) in enumerate(sk['paws']):
-        if i % 2:
+        if i % 2 and i != raised:
             a.ellipse(px, py, rx, ry, p['shade'])
 
     # ----------------------------------------------------------------- torso
@@ -541,6 +615,16 @@ def paint(look, pose, big=False, seed=0):
         for (px, py, rx, ry), i in zip(sk['paws'], range(8)):
             if not i % 2:
                 a.ellipse(px, py, rx * .92, ry * .92, mix(dark, base, .25))
+
+    # a lifted paw (beckoning / grooming) sits in front of the chest
+    if sk.get('arm'):
+        (ax_arm, ay_arm), (bx_arm, by_arm) = sk['arm']
+        px, py = sk['arm_paw']
+        a.capsule(ax_arm, ay_arm, bx_arm, by_arm, .40, base)
+        a.ellipse(px, py, .50, .42, mix(base, dark, .58))
+        a.ellipse(px, py, .41, .34, mix(base, belly, .20))
+        for dx in (-.15, .15):
+            a.capsule(px + dx, py + .08, px + dx, py + .30, .022, mix(p['shade'], dark, .34))
 
     # ---------------------------------------------------------- head and ears
     if look.get('mane'):
@@ -785,22 +869,37 @@ def _rim(grid, w, h, color):
     return grid
 
 
-def mask(look, pose, big=False, seed=0, scale=1.15):
+def _trim_nubs(cells):
+    """Drop lone-cell whiskers and ear tips so every piece can stay chunky."""
+    cells = set(cells)
+    for _ in range(3):
+        lonely = [p for p in cells
+                  if sum((p[0] + dx, p[1] + dy) in cells for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))) <= 1]
+        if not lonely:
+            break
+        for p in lonely:
+            cells.discard(p)
+        if not cells:
+            break
+    return cells
+
+
+def mask(look, pose, big=False, seed=0, scale=1.15, chunky=False):
     """Puzzle silhouette: cells whose centre lies inside the cat."""
-    a, p, sk = paint(look, pose, big, seed)
+    a, p, sk = paint(look, pose, big, seed, chunky)
     W, H = math.ceil(16 * scale), math.ceil(12 * scale)
     cells = {(x, y) for y in range(H) for x in range(W)
              if a.ink((x + .5) / scale, (y + .5) / scale)}
-    cells = _fill_holes(_largest(cells), W, H)
+    cells = _trim_nubs(_fill_holes(_largest(cells), W, H))
     minx = min(x for x, _ in cells); miny = min(y for _, y in cells)
     maxx = max(x for x, _ in cells); maxy = max(y for _, y in cells)
     return {(x - minx, y - miny) for x, y in cells}, (maxx - minx + 1, maxy - miny + 1), (minx, miny)
 
 
-def art(look, pose, detail=4, big=False, seed=0, scale=1.15):
+def art(look, pose, detail=4, big=False, seed=0, scale=1.15, chunky=False):
     """Puzzle data: (w, h, palette, pixels) with detail*detail dots per cell."""
-    cells, (w, h), (ox, oy) = mask(look, pose, big, seed, scale)
-    a, p, sk = paint(look, pose, big, seed)
+    cells, (w, h), (ox, oy) = mask(look, pose, big, seed, scale, chunky)
+    a, p, sk = paint(look, pose, big, seed, chunky)
     rim = p['rim']
     dots = {}
     for (x, y) in cells:
@@ -828,9 +927,9 @@ def art(look, pose, detail=4, big=False, seed=0, scale=1.15):
     return w, h, colors, pixels
 
 
-def image(look, pose, w, h, ox, oy, scale=1.15, dots=7, big=False, seed=0):
+def image(look, pose, w, h, ox, oy, scale=1.15, dots=7, big=False, seed=0, chunky=False):
     """Illustration sprite: exactly the mask box, `dots` dots per puzzle cell."""
-    a, p, sk = paint(look, pose, big, seed)
+    a, p, sk = paint(look, pose, big, seed, chunky)
     W, H = w * dots, h * dots
     grid = {}
     for y in range(H):

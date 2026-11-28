@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import catart
+import tiler
 from content import DETAIL, REGIONS
 from species import LOOKS, SPECIES
 
@@ -42,9 +43,34 @@ BIG = [
 POSES = [
     ('おすわり', 'Sit'), ('立ち', 'Stand'), ('伏せ', 'Loaf'), ('歩き', 'Walk'),
     ('伸び', 'Stretch'), ('寝る', 'Sleep'), ('ジャンプ', 'Jump'), ('ねらい', 'Pounce'),
+    ('招き', 'Beckon'), ('毛づくろい', 'Groom'),
 ]
-# cells per unit for each pose, chosen to keep the silhouette chunky and kind
-POSE_SCALE = [1.02, 1.00, 1.02, 0.98, 0.98, 1.00, 0.98, 0.98]
+
+# ------------------------------------------------------- difficulty curve
+# Pieces per pose for the fourteen house breeds, in play order.  A kitten sit
+# starts at four pieces and each pose adds a step, so the first stage is a
+# two-minute win and the last is a proper challenge (the dog edition ramps the
+# same way).  ``LEVELS`` maps the resulting count to the tier shown in the UI.
+CURVE = {
+    0: [4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 5, 5, 6, 6],      # sit
+    8: [6, 7, 7, 8, 7, 8, 8, 9, 8, 7, 6, 7, 7, 8],      # beckon
+    1: [8, 9, 9, 10, 9, 10, 10, 11, 11, 10, 9, 10, 10, 11],   # stand
+    9: [10, 11, 11, 12, 12, 13, 12, 13, 13, 12, 11, 12, 12, 13],  # groom
+    2: [11, 12, 12, 13, 12, 13, 13, 14, 13, 12, 12, 13, 13, 14],  # loaf
+    3: [13, 14, 14, 15, 15, 16, 15, 16, 16, 15, 14, 15, 15, 16],  # walk
+    4: [15, 16, 16, 17, 17, 18, 17, 18, 18, 17, 16, 17, 17, 18],  # stretch
+    5: [18, 19, 19, 20, 20, 21, 20, 21, 21, 20, 19, 20, 20, 21],  # sleep
+    6: [20, 21, 22, 23, 22, 23, 23, 24, 24, 23, 22, 23, 23, 24],  # jump
+    7: [24, 25, 26, 27, 26, 27, 27, 28, 28, 27, 26, 27, 27, 28],  # pounce
+}
+LEVELS = [('EASY', 6), ('NORMAL', 12), ('HARD', 18), ('EXPERT', 25), ('MASTER', 99)]
+
+
+def level_of(pieces):
+    for index, (_, limit) in enumerate(LEVELS):
+        if pieces <= limit:
+            return index
+    return len(LEVELS) - 1
 
 # breed metadata for the detail sheet (name, english, flag, country, size, coat,
 # trait, history, work, height, weight)
@@ -223,55 +249,71 @@ def partition(mask, seed):
     return pieces
 
 
-def fix_sizes(pieces, minimum=4):
-    """Merge too-small leftovers into an adjacent piece (never above 10 cells)."""
-    pieces = [set(p) for p in pieces]
-    changed = True
-    while changed:
-        changed = False
-        for piece in sorted(pieces, key=len):
-            if len(piece) >= minimum:
-                continue
-            best, best_size = None, 10 ** 9
-            for other in pieces:
-                if other is piece:
-                    continue
-                if len(other) + len(piece) > 10:
-                    continue
-                if any((x + dx, y + dy) in other for x, y in piece for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-                    if len(other) < best_size:
-                        best, best_size = other, len(other)
-            if best is not None:
-                best |= piece
-                pieces.remove(piece)
-                changed = True
-                break
-    return pieces
+def fit_mask(look, pose, big, seed, target):
+    """Choose a scale whose silhouette tiles into roughly ``target`` pieces."""
+    desired = target * 5.0
+    lo, hi = 0.5, 2.05
+    best = None
+    for _ in range(15):
+        mid = (lo + hi) / 2
+        cells, dims, origin = catart.mask(look, pose, big, seed, mid, mid < 0.85)
+        best = (mid, cells, dims, origin)
+        if len(cells) < desired:
+            lo = mid
+        else:
+            hi = mid
+    return best
+
+
+def tile_target(look, pose, big, seed, target):
+    """A mask plus a partition of exactly ``target`` pieces (or the closest)."""
+    for attempt in range(3):
+        scale, cells, (w, h), origin = fit_mask(look, pose, big, seed + attempt * 17, target)
+        for sizes in ((4, 5, 6), (3, 4, 5, 6), (2, 3, 4, 5, 6)):
+            pieces = tiler.tile(cells, target, seed=seed * 31 + attempt * 7919, sizes=sizes)
+            if pieces:
+                return scale, cells, (w, h), origin, pieces
+        for count in (target + 1, target - 1):
+            pieces = tiler.tile(cells, count, seed=seed * 37 + count, sizes=(4, 5, 6))
+            if pieces:
+                return scale, cells, (w, h), origin, pieces
+    return None
 
 
 def stage_from(look, pose, big, seed, target):
-    lo, hi = target
-    scale = POSE_SCALE[pose]
-    best = None
-    for _ in range(12):
-        cells, (w, h), (ox, oy) = catart.mask(look, pose, big, seed, scale)
-        pieces = fix_sizes([group for _, group in partition(cells, seed * 7919 + pose)])
-        best = (scale, cells, (w, h), (ox, oy), pieces)
-        if lo <= len(pieces) <= hi:
-            break
-        scale *= 1.08 if len(pieces) < lo else .92
-        scale = max(.80, min(1.45, scale))
-    scale, cells, (w, h), (ox, oy), pieces = best
-    if len(pieces) < 6:
+    fitted = tile_target(look, pose, big, seed, target)
+    if not fitted:
+        raise RuntimeError(f'cannot tile {look["pattern"]} pose {pose} into {target} pieces')
+    scale, cells, (w, h), (ox, oy), pieces = fitted
+    pieces = [set(p) for p in pieces]
+    if len(pieces) < 4:
         raise RuntimeError(f'too few pieces {len(pieces)}')
     rng = random.Random(seed * 104729 + pose)
     rng.shuffle(pieces)
     solution = [[LABELS[i % 26], sorted([list(p) for p in piece], key=lambda q: (q[1], q[0]))]
                 for i, piece in enumerate(pieces)]
-    w, h, palette, pixels = catart.art(look, pose, 4, big, seed, scale)
-    iw, ih, ipal, image = catart.image(look, pose, w, h, ox, oy, scale, 6, big, seed)
+    chunky = scale < 0.85
+    w, h, palette, pixels = catart.art(look, pose, 4, big, seed, scale, chunky)
+    iw, ih, ipal, image = catart.image(look, pose, w, h, ox, oy, scale, 6, big, seed, chunky)
     return dict(w=w, h=h, palette=palette, pixels=pixels, solution=solution,
-                image=image, imagePalette=ipal, seed=seed)
+                image=image, imagePalette=ipal, seed=seed, difficulty=level_of(len(pieces)))
+
+
+CACHE = ROOT / 'gen' / '.cache'
+
+
+def cached(key, build):
+    """A stage build is slow; keep finished ones so a rerun resumes."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    path = CACHE / f'{key}.json'
+    if path.exists():
+        try:
+            return json.loads(path.read_text())
+        except Exception:
+            pass
+    data = build()
+    path.write_text(json.dumps(data, separators=(',', ':')))
+    return data
 
 
 # ------------------------------------------------------------- pentomino
@@ -594,10 +636,13 @@ def main():
         look = LOOKS[SPECIES_BY_ID[species_id]['look']]
         seed = SPECIES_INDEX[species_id] * 31 + 1
         for pose in range(len(POSES)):
-            data = stage_from(look, pose, False, seed + pose, (16, 22))
+            target = CURVE[pose][order]
+            data = cached(f'{species_id}-{pose}',
+                          lambda sid=species_id, p=pose, t=target, s=seed, lk=look:
+                          stage_from(lk, p, False, s + p * 13, t))
             data.update(id=f'{species_id}-{pose}', species=species_id, pose=pose, pro=not free, big=False)
             stages.append(data)
-    for species_id in BIG:
+    for bi, species_id in enumerate(BIG):
         info = BREED_INFO[species_id]
         look = LOOKS[SPECIES_BY_ID[species_id]['look']]
         breeds.append(dict(species=species_id, order=len(breeds), free=False, nameJa=info[0],
@@ -606,7 +651,9 @@ def main():
                            pattern=[info[9], info[10]], history=[info[11], info[12]],
                            work=[info[13], info[14]], height=info[15], weight=info[16],
                            poses=[list(p) for p in POSES], big=True))
-        data = stage_from(look, 1, True, SPECIES_INDEX[species_id] * 31 + 2, (24, 34))
+        data = cached(f'{species_id}-big',
+                      lambda lk=look, sid=species_id, n=27 + bi % 5:
+                      stage_from(lk, 1, True, SPECIES_INDEX[sid] * 31 + 2, n))
         data.update(id=f'{species_id}-big', species=species_id, pose=1, pro=True, big=True)
         stages.append(data)
 

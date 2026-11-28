@@ -17,7 +17,20 @@ export const breedOf = new Map(BREEDS.map((b) => [b.species, b]));
 export const speciesOf = new Map(SPECIES.map((s) => [s.id, s]));
 
 export const POSE_KEYS = ['poseSit', 'poseStand', 'poseLoaf', 'poseWalk', 'poseStretch',
-  'poseSleep', 'poseJump', 'posePounce'];
+  'poseSleep', 'poseJump', 'posePounce', 'poseBeckon', 'poseGroom'];
+
+/** Difficulty tiers, the same five steps the dog edition uses. */
+export const LEVELS = ['EASY', 'NORMAL', 'HARD', 'EXPERT', 'MASTER'];
+
+export function levelOf(stage) {
+  if (Number.isInteger(stage.difficulty)) return stage.difficulty;
+  const n = stage.solution.length;
+  return n <= 6 ? 0 : n <= 12 ? 1 : n <= 18 ? 2 : n <= 25 ? 3 : 4;
+}
+
+export function levelName(stage) {
+  return LEVELS[levelOf(stage)];
+}
 
 export function poseName(pose) {
   return POSE_KEYS[pose] || POSE_KEYS[0];
@@ -32,7 +45,8 @@ export function bigStage(species) {
 }
 
 export function breedStages(species) {
-  return CAT_STAGES.filter((s) => s.species === species);
+  return CAT_STAGES.filter((s) => s.species === species)
+    .sort((a, b) => a.solution.length - b.solution.length || a.pose - b.pose);
 }
 
 export function isPro(stage) {
@@ -83,6 +97,10 @@ export function collectionStats(save) {
   const cleared = CAT_STAGES.filter((s) => save.clears[s.id]);
   const poses = new Set(cleared.map((s) => `${s.species}-${s.pose}`));
   const cats = new Set(cleared.map((s) => s.species));
+  const levels = LEVELS.map((name, index) => {
+    const list = CAT_STAGES.filter((s) => levelOf(s) === index);
+    return { name, index, done: list.filter((s) => save.clears[s.id]).length, total: list.length };
+  });
   return {
     poses: poses.size,
     posesTotal: CAT_STAGES.length,
@@ -90,19 +108,51 @@ export function collectionStats(save) {
     catsTotal: BREEDS.length,
     cleared: cleared.length,
     total: CAT_STAGES.length,
+    levels,
     percent: CAT_STAGES.length ? Math.round((cleared.length * 100) / CAT_STAGES.length) : 0,
   };
 }
 
 export function poseProgress(save) {
   return POSES.map(([ja, en], pose) => {
-    const list = CAT_STAGES.filter((s) => s.pose === pose);
+    const list = HOUSE_STAGES.filter((s) => s.pose === pose);
     return { pose, ja, en, done: list.filter((s) => save.clears[s.id]).length, total: list.length };
   });
 }
 
 export function parkCats(save) {
   return BREEDS.filter((b) => breedStages(b.species).some((s) => save.clears[s.id]));
+}
+
+export function parkName(save, species) {
+  const value = save.park['name-' + species];
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0, 28) : '';
+}
+
+export function parkFavorites(save) {
+  return BREEDS.filter((b) => save.park['fav-' + b.species] && breedStages(b.species).some((s) => save.clears[s.id]));
+}
+
+/** Park decorations unlock from real progress, the same way the dog park does. */
+export function parkDecorations(save) {
+  const cats = parkCats(save).length;
+  const boards = Object.values(save.solutions || {}).some((list) => Array.isArray(list) && list.length);
+  return [
+    { id: 'flower', icon: '✿', name: 'decorFlower', earned: Object.keys(save.clears).length >= 1 },
+    { id: 'tree', icon: '🌳', name: 'decorTree', earned: cats >= 2 },
+    { id: 'fence', icon: '▤', name: 'decorFence', earned: cats >= 2 },
+    { id: 'playset', icon: '⛛', name: 'decorPlayset', earned: cats >= 3 },
+    { id: 'bench', icon: '▰', name: 'decorBench', earned: cats >= 4 },
+    { id: 'pond', icon: '◉', name: 'decorPond', earned: boards },
+    { id: 'house', icon: '⌂', name: 'decorHouse', earned: cats >= 6 },
+  ];
+}
+
+/** The no-hint challenge uses the gentle sit stage of every house cat. */
+export function noHintStages() {
+  return BREEDS.filter((b) => !b.big)
+    .map((b) => breedStages(b.species).slice().sort((a, b2) => a.solution.length - b2.solution.length)[0])
+    .filter(Boolean);
 }
 
 /* ------------------------------------------------------------------ map */
@@ -181,6 +231,7 @@ export const ACHIEVEMENTS = [
   { id: 'solutions', win: 2, icon: '🔁', key: 'achSolutions',
     test: (s) => Object.values(s.solutions).some((list) => Array.isArray(list) && list.length >= 3) },
   { id: 'daily', icon: '☀️', key: 'achDaily', test: (s) => dailyStage(s).done },
+  { id: 'nohint', icon: '🎯', key: 'achNoHint', test: (s) => Object.keys(s.records || {}).length >= 1 },
   { id: 'quiz', icon: '❓', key: 'achQuiz', test: (s) => (s.quiz?.correct || 0) >= 10 },
   { id: 'pro', icon: '💎', key: 'achPro', test: (s) => Boolean(s.pro) },
 ];
@@ -209,19 +260,30 @@ export function lastStage(save) {
 }
 
 /* ---------------------------------------------------------------- quiz */
-const QUIZ_VARIANTS = ['quizName', 'quizOrigin', 'quizTrait', 'quizSilhouette'];
+const QUIZ_VARIANTS = ['quizName', 'quizOrigin', 'quizTrait', 'quizSilhouette',
+  'quizFamily', 'quizRegion', 'quizRarity', 'quizFlag'];
+const QUIZ_TIERS = {
+  beginner: ['quizName', 'quizOrigin', 'quizTrait', 'quizSilhouette'],
+  advanced: ['quizName', 'quizOrigin', 'quizTrait', 'quizSilhouette',
+    'quizFamily', 'quizRegion', 'quizRarity', 'quizFlag'],
+};
+export { QUIZ_TIERS };
 
-export function quizQuestion(save, index, langIndex) {
+export function quizQuestion(save, index, langIndex, tier = 'beginner') {
   const found = discoveredSpecies(save).map((id) => speciesOf.get(id));
   const pool = found.length ? found : SPECIES.filter((s) => breedOf.has(s.id));
   const target = pool[Math.abs(index) % pool.length];
-  const variant = QUIZ_VARIANTS[index % QUIZ_VARIANTS.length];
+  const variants = QUIZ_TIERS[tier] || QUIZ_VARIANTS;
+  const variant = variants[Math.abs(index) % variants.length];
   const lang = langIndex === 0 ? 0 : 1;
   const value = (sp) => {
-    if (variant === 'quizName') return sp[lang === 0 ? 'ja' : 'en'];
+    if (variant === 'quizName' || variant === 'quizSilhouette') return sp[lang === 0 ? 'ja' : 'en'];
     if (variant === 'quizOrigin') return sp.origin[lang];
     if (variant === 'quizTrait') return sp.fact[lang];
-    return sp[lang === 0 ? 'ja' : 'en'];
+    if (variant === 'quizFamily') return sp.family === 'big' ? 'quizFamilyBig' : 'quizFamilyHouse';
+    if (variant === 'quizRegion') return (REGIONS[sp.region] || [sp.region])[lang];
+    if (variant === 'quizRarity') return '★'.repeat(sp.rarity);
+    return sp.flag;
   };
   const correct = value(target);
   const options = [correct];
@@ -233,12 +295,14 @@ export function quizQuestion(save, index, langIndex) {
   for (let i = 0; i < (index + target.id.length) % 4; i++) options.push(options.shift());
   return {
     index,
+    tier,
     variant,
     species: target,
     question: variant,
     options,
     correct,
     silhouette: variant === 'quizSilhouette',
+    reveal: !['quizName', 'quizSilhouette'].includes(variant),
     fact: target.fact[lang],
   };
 }

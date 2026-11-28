@@ -36,8 +36,9 @@ export function scramblePairs(pairs, index, pose) {
 }
 
 export function initialPieces(stage) {
+  const easy = (stage.difficulty ?? 1) === 0;
   return stage.solution.map(([label], i) => {
-    const pairs = scramblePairs(solutionPairs(stage, i), i, stage.pose ?? 0);
+    const pairs = easy ? normalizePairs(solutionPairs(stage, i)) : scramblePairs(solutionPairs(stage, i), i, stage.pose ?? 0);
     return {
       label,
       cells: pairs.map((p) => [p.x, p.y]),
@@ -67,14 +68,15 @@ export function applySolution(piece, stage, index) {
   piece.ink = pairs.map((p) => p.ink);
 }
 
-export function createGame(stage, { hints = 3 } = {}) {
+export function createGame(stage, { hints = 3, mode = 'play' } = {}) {
   return {
     stage,
+    mode,
     mask: buildMask(stage),
     pieces: initialPieces(stage),
     selected: -1,
     history: [],
-    hintsLeft: hints,
+    hintsLeft: mode === 'nohint' ? 0 : hints,
     moves: 0,
     startedAt: Date.now(),
     done: false,
@@ -144,6 +146,11 @@ export function finish(game, save) {
   const stage = game.stage;
   const first = !save.clears[stage.id];
   const newPose = !save.clears[stage.id];
+  if (game.mode === 'nohint') {
+    save.records ||= {};
+    const previous = save.records[stage.id];
+    if (!previous || game.moves < previous) save.records[stage.id] = game.moves;
+  }
   save.clears[stage.id] = {
     moves: game.moves,
     time: Math.round((Date.now() - game.startedAt) / 1000),
@@ -230,7 +237,7 @@ export function removeSelected(game) {
 }
 
 export function hint(game) {
-  if (game.hintsLeft <= 0) return { ok: false, reason: 'empty' };
+  if (game.hintsLeft <= 0 || game.mode === 'nohint') return { ok: false, reason: 'empty' };
   const taken = occupancy(game.pieces);
   const order = [];
   for (const i of [game.selected, ...game.pieces.map((_, n) => n)]) {
@@ -272,12 +279,14 @@ export function trayEntries(game) {
   return found;
 }
 
-export function snap(game, index, x, y) {
+export function snap(game, index, x, y, strength = 1) {
   const piece = game.pieces[index];
   const rx = Math.round(x);
   const ry = Math.round(y);
   const taken = occupancy(game.pieces, index);
-  let best = Math.min(0.83, Math.hypot(rx - x, ry - y) + 0.28);
+  const reach = [0.64, 0.83, 1.10][strength] ?? 0.83;
+  const bias = [0.07, 0.28, 0.48][strength] ?? 0.28;
+  let best = Math.min(reach, Math.hypot(rx - x, ry - y) + bias);
   let result = [rx, ry];
   for (let a = rx - 1; a <= rx + 1; a++) {
     for (let b = ry - 1; b <= ry + 1; b++) {

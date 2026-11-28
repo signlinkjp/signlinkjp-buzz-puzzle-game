@@ -8,3 +8,5 @@ build/
 *.log
 
 gen/__pycache__/
+gen/.cache/
+.preview/

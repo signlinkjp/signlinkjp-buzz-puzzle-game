@@ -10,7 +10,8 @@ import * as Progress from './core/progress.js';
 import { drawSprite, drawBoardSprite, drawBoard, drawTrayPiece, drawPiece, cellInk } from './render/art.js';
 
 const { STAGES, BREEDS, SPECIES, POSES, CAT_STAGES, HOUSE_STAGES, BIG_STAGES, PENT_STAGES,
-  CAT_BOARDS, BOARD_STAGES, breedOf, speciesOf, stageOpen } = Progress;
+  CAT_BOARDS, BOARD_STAGES, LEVELS, breedOf, speciesOf, stageOpen, levelOf, levelName,
+  parkName, parkFavorites, parkDecorations, noHintStages, QUIZ_TIERS } = Progress;
 
 const $ = (sel) => document.querySelector(sel);
 const app = $('#app');
@@ -25,6 +26,7 @@ let game = null;
 let stage = null;
 let observer = null;
 let quizIndex = 0;
+let quizTier = 'beginner';
 let bookFilter = 'all';
 let trayNote = '';
 let audioStarted = false;
@@ -191,20 +193,23 @@ function header(title, back = 'home', backLabel = null) {
 
 /* ---------------------------------------------------------------- home */
 function renderHome() {
-  const last = Progress.lastStage(save);
+  const last = save.last ? Progress.lastStage(save) : null;
   const lastBreed = last ? breedOf.get(last.species) : null;
+  const firstClear = Object.keys(save.clears).length === 0;
   const stats = Progress.collectionStats(save);
   const book = Progress.bookProgress(save);
   const hero = el('section', { class: 'hero' });
   const text = el('div', {});
   text.append(el('h1', {}, t('welcomeTagline')));
   text.append(el('p', {}, t('catsAndPoses')));
-  const resume = el('button', { type: 'button', class: 'btn primary big' }, t('continueStage'));
-  const caption = el('p', { class: 'hero-last' },
-    `${lastBreed ? breedName(lastBreed) : ''}${last ? ' · ' + (last.catBoard ? t('catBoardLabel') : poseName(last.pose)) : ''}`);
+  const resume = el('button', { type: 'button', class: 'btn primary big' },
+    firstClear ? t('startFirstPuzzle') : last ? t('continueStage') : t('playHero'));
+  const caption = el('p', { class: 'hero-last' }, last
+    ? `${lastBreed ? breedName(lastBreed) : ''} · ${poseName(last.pose)} · ${levelName(last)}`
+    : `${t('playHero')} · ${levelName(STAGES.find((s) => s.id === 'mike-0'))}`);
   resume.addEventListener('click', () => {
     Audio.ui();
-    startStage(last);
+    startStage(last || STAGES.find((s) => s.id === 'mike-0'), firstClear ? { practice: true } : {});
   });
   const practice = el('button', { type: 'button', class: 'btn soft' }, t('practiceTitle'));
   practice.addEventListener('click', () => {
@@ -219,7 +224,7 @@ function renderHome() {
   art.append(canvas);
   hero.append(text, art);
   app.append(hero);
-  requestAnimationFrame(() => drawSprite(canvas, last, { padding: 6 }));
+  requestAnimationFrame(() => drawSprite(canvas, last || STAGES.find((s) => s.id === 'mike-1'), { padding: 6 }));
 
   const mini = el('div', { class: 'mini-progress' });
   const chip1 = el('div', { class: 'chip' });
@@ -344,14 +349,14 @@ function renderPlayCat(species) {
   app.append(el('div', { class: 'section-head' }, el('h2', {}, t('choosePose')), el('span', {}, `${breedProgress(species).done} / ${breedProgress(species).total}`)));
   const list = el('div', { class: 'list' });
   app.append(list);
-  const cards = [[canvas, STAGES.find((s) => s.species === species && s.pose === 0)]];
+  const cards = [[canvas, STAGES.find((s) => s.species === species && s.pose === 1) || STAGES.find((s) => s.species === species)]];
   for (const st of Progress.breedStages(species)) {
     const cleared = Boolean(save.clears[st.id]);
     const locked = !breed.free && !save.pro;
     const btn = el('button', { type: 'button' });
     const left = el('span', {});
     left.append(el('strong', {}, poseName(st.pose)));
-    left.append(el('small', {}, ` · ${st.solution.length} ${t('piecesCount')} · ${st.w}×${st.h}`));
+    left.append(el('small', {}, ` · ${levelName(st)} · ${st.solution.length} ${t('piecesCount')} · ${st.w}×${st.h}`));
     btn.append(left);
     btn.append(el('span', { class: 'muted' }, cleared ? `✓ ${t('clearedMark')}` : locked ? 'PRO' : '›'));
     btn.addEventListener('click', () => {
@@ -379,7 +384,7 @@ function startStage(st, options = {}) {
 function renderGame(st) {
   stage = st || pageArg;
   if (!stage) return show('play');
-  game = Game.createGame(stage, { hints: CONFIG.hintsPerStage });
+  game = Game.createGame(stage, { hints: CONFIG.hintsPerStage, mode: pageOptions?.mode || 'play' });
   game.pieces = Game.restorePieces(stage, game.mask, save.boards[stage.id]);
   game.board = stage.id;
 
@@ -393,8 +398,15 @@ function renderGame(st) {
     show(stage.big ? 'play' : stage.catBoard || stage.challenge ? 'pent' : 'play-cat', stage.species);
   });
   const title = el('h1', {}, stageTitle(stage));
-  const badge = el('span', { class: 'badge' }, `${stage.solution.length} ${t('piecesCount')}`);
+  const badge = el('span', { class: 'badge' }, pageOptions?.mode === 'nohint' ? t('noHintBadge') : levelName(stage));
   head.append(back, title, badge);
+  if (pageOptions?.practice) {
+    const skip = button(t('skipPractice'), () => {
+      Audio.ui();
+      show('home');
+    }, head, 'secondary');
+    skip.classList.add('practice-skip');
+  }
   wrapper.append(head);
 
   const wrap = el('div', { class: 'board-wrap' });
@@ -413,7 +425,8 @@ function renderGame(st) {
   wrapper.append(wrap);
 
   const guide = el('p', { class: 'guide', id: 'guide', role: 'status' });
-  guide.textContent = pageOptions?.practice ? t('practiceGuide') : t('guidePlace');
+  guide.textContent = pageOptions?.practice ? t('practiceStep1')
+    : pageOptions?.mode === 'nohint' ? t('noHintGuide') : t('guidePlace');
   if (pageOptions?.practice) wrapper.classList.add('practice');
   wrapper.append(guide);
 
@@ -505,7 +518,10 @@ function status(message = '') {
   const placed = game.pieces.filter((p) => p.at).length;
   const guide = $('#guide');
   if (guide) {
-    guide.textContent = `${placed}/${game.pieces.length} · ${message || t('guidePlace')}`;
+    const base = pageOptions?.practice
+      ? (placed === 0 ? t('practiceStep1') : t('practiceStep2'))
+      : t('guidePlace');
+    guide.textContent = `${placed}/${game.pieces.length} · ${message || base}`;
   }
   const selected = game.selected >= 0 ? game.pieces[game.selected] : null;
   for (const id of ['rotate', 'flip-x', 'flip-y']) {
@@ -680,7 +696,8 @@ function dragMove(event) {
   const w = Math.max(...piece.cells.map((c) => c[0])) + 1;
   const h = Math.max(...piece.cells.map((c) => c[1])) + 1;
   const ox = drag.fromTray ? (w * cell) / 2 : (drag.grab?.[0] + 0.5) * cell;
-  const oy = drag.fromTray ? h * cell + (event.pointerType === 'touch' ? 24 : 12) : (drag.grab?.[1] + 0.5) * cell + (event.pointerType === 'touch' ? 26 : 0);
+  const lift = [10, 24, 38][save.settings.lift ?? 1];
+  const oy = drag.fromTray ? h * cell + (event.pointerType === 'touch' ? lift + 4 : lift) : (drag.grab?.[1] + 0.5) * cell + (event.pointerType === 'touch' ? lift : 0);
   const [x, y] = local(event.clientX, event.clientY);
   if (drag.fromTray) {
     const ghost = drag.ghost || document.createElement('canvas');
@@ -703,7 +720,7 @@ function dragMove(event) {
     ghost.style.top = `${event.clientY - oy}px`;
     ghost.hidden = x >= 0 && y >= 0 && x <= game.geom.width && y <= game.geom.height + 14;
   }
-  game.hover = Game.snap(game, drag.index, (x - ox - x0) / cell, (y - oy - y0) / cell);
+  game.hover = Game.snap(game, drag.index, (x - ox - x0) / cell, (y - oy - y0) / cell, save.settings.snap ?? 1);
   drawBoard($('#board'), game);
 }
 
@@ -818,7 +835,7 @@ function bindBoard(canvas) {
     }
     if (game?.panDrag && !game.panDrag.moved && game.selected >= 0) {
       const [x, y] = coord(event.clientX, event.clientY);
-      attemptPlace(game.selected, Game.snap(game, game.selected, x, y));
+      attemptPlace(game.selected, Game.snap(game, game.selected, x, y, save.settings.snap ?? 1));
     }
     if (game) game.panDrag = null;
   };
@@ -890,11 +907,15 @@ function celebrate(isNew = false) {
   dialog.className = stage.challenge ? '' : 'first-find';
   const breed = breedOf.get(stage.species);
   const sp = speciesOf.get(stage.species);
-  const title = stage.catBoard || (stage.challenge && /×/.test(stage.challenge))
-    ? t('boardComplete')
-    : isNew
-      ? t('newCatFound')
-      : t('puzzleComplete');
+  const practice = Boolean(pageOptions?.practice);
+  const noHint = pageOptions?.mode === 'nohint';
+  const title = practice
+    ? t('practiceComplete')
+    : stage.catBoard || (stage.challenge && /×/.test(stage.challenge))
+      ? t('boardComplete')
+      : noHint ? t('noHintClear') : isNew
+        ? t('newCatFound')
+        : t('puzzleComplete');
   dialog.append(el('h2', {}, title));
   if (!(/×/.test(stage.challenge || ''))) {
     const canvas = el('canvas', { 'aria-hidden': 'true' });
@@ -908,13 +929,21 @@ function celebrate(isNew = false) {
     dialog.append(el('p', {}, `${stage.challenge} · ${t('solutionsFound')} ${count}`));
   }
   const row = el('div', { class: 'row' });
+  if (practice) {
+    const next = el('button', { type: 'button', class: 'btn primary' }, t('nextStage'));
+    next.addEventListener('click', () => {
+      dialog.close();
+      show('play');
+    });
+    row.append(next);
+  }
   if (!stage.catBoard && !(/×/.test(stage.challenge || ''))) {
     const book = el('button', { type: 'button', class: 'btn primary' }, t('openBook'));
     book.addEventListener('click', () => {
       dialog.close();
       show('book-cat', stage.species);
     });
-    row.append(book);
+    if (!practice) row.append(book);
   }
   const next = el('button', { type: 'button', class: 'btn soft' }, t('chooseStage'));
   next.addEventListener('click', () => {
@@ -923,6 +952,10 @@ function celebrate(isNew = false) {
   });
   row.append(next);
   dialog.append(row);
+  if (noHint) {
+    const best = save.records?.[stage.id];
+    dialog.append(el('p', { class: 'fineprint' }, `${t('bestMoves')} ${best || game.moves}`));
+  }
   dialog.showModal();
 }
 
@@ -1059,6 +1092,48 @@ function renderCollection() {
   }
   app.append(sheet);
 
+  app.append(el('div', { class: 'section-head' }, el('h2', {}, t('byLevel'))));
+  const levelSheet = el('div', { class: 'sheet' });
+  for (const row of stats.levels) {
+    const line = el('div', { class: 'row' });
+    line.append(el('span', { class: `level level-${row.index}` }, row.name));
+    line.append(el('span', { class: 'muted' }, `${row.done} / ${row.total}`));
+    levelSheet.append(line);
+  }
+  app.append(levelSheet);
+
+  const favorites = parkFavorites(save);
+  app.append(el('div', { class: 'section-head' }, el('h2', {}, t('favorites')),
+    el('span', {}, `${favorites.length}`)));
+  if (favorites.length) {
+    const favGrid = el('div', { class: 'grid' });
+    app.append(favGrid);
+    const pendingFav = [];
+    for (const breed of favorites) {
+      const owned = Progress.breedStages(breed.species).filter((s) => save.clears[s.id]);
+      const chosen = owned.find((s) => s.species === breed.species) || owned[0];
+      const card = el('button', { type: 'button', class: 'card' });
+      const canvas = el('canvas', { 'aria-hidden': 'true' });
+      card.append(canvas, el('strong', {}, parkName(save, breed.species) || breedName(breed)), el('small', {}, poseName(chosen.pose)));
+      card.addEventListener('click', () => show('book-cat', breed.species));
+      favGrid.append(card);
+      pendingFav.push([canvas, chosen]);
+    }
+    requestAnimationFrame(() => {
+      for (const [canvas, st] of pendingFav) drawSprite(canvas, st, { padding: 3 });
+    });
+  } else {
+    app.append(el('p', { class: 'muted note' }, t('favoritesHint')));
+  }
+  const next = Progress.CAT_STAGES.filter((s) => stageOpen(s, save) && !save.clears[s.id])
+    .sort((a, b) => levelOf(a) - levelOf(b) || a.solution.length - b.solution.length)[0];
+  if (next) {
+    const go = el('button', { type: 'button', class: 'btn coral wide' },
+      `${t('tryNext')} · ${breedName(breedOf.get(next.species))} · ${poseName(next.pose)} · ${levelName(next)}`);
+    go.addEventListener('click', () => startStage(next));
+    app.append(go);
+  }
+
   const cleared = BREEDS.filter((b) => breedProgress(b.species).done > 0);
   app.append(el('div', { class: 'section-head' }, el('h2', {}, t('catsCollected')), el('span', {}, `${cleared.length} / ${BREEDS.length}`)));
   const grid = el('div', { class: 'grid' });
@@ -1089,6 +1164,7 @@ function renderCollection() {
 
 /* ---------------------------------------------------------------- park */
 function renderPark() {
+  const catLabel = (id) => parkName(save, id) || breedName(breedOf.get(id)) || id;
   header(t('catPark'), 'home');
   const cats = Progress.parkCats(save);
   if (!cats.length) {
@@ -1100,85 +1176,278 @@ function renderPark() {
     app.append(empty);
     return;
   }
-  const shown = cats.filter((b) => save.park[b.species] !== false);
+  const parkBar = el('div', { class: 'row park-bar' });
+  app.append(parkBar);
   const lawn = el('div', { class: 'lawn' });
   app.append(lawn);
-  const interaction = el('div', { class: 'interaction' }, t('tapCatHint'));
+  const interaction = el('div', { class: 'interaction', 'aria-live': 'polite' }, t('tapCatHint'));
   app.append(interaction);
+
+  let favoritesOnly = false;
+  const favoriteFilter = button(t('favoritesOnly'), () => {
+    favoritesOnly = !favoritesOnly;
+    favoriteFilter.setAttribute('aria-pressed', String(favoritesOnly));
+    redraw();
+  }, parkBar, 'secondary');
+  favoriteFilter.setAttribute('aria-pressed', 'false');
+  const runTogether = button(t('runTogether'), () => {
+    for (const tile of lawn.querySelectorAll('.park-cat')) {
+      const id = tile.dataset.park;
+      clearPreview(id);
+      state.set(id, 2);
+    }
+    redraw();
+    interaction.textContent = t('runTogetherDone');
+  }, parkBar, 'secondary');
+
+  const decorations = parkDecorations(save);
+  const state = new Map();
+  const featuredPose = new Map();
+  const posePickers = new Map();
+  const activities = [[0, 'poseSit'], [3, 'poseWalk'], [2, 'poseLoaf'], [5, 'poseSleep']];
+  function clearPreview(id) {
+    featuredPose.delete(id);
+    const picker = posePickers.get(id);
+    if (picker) picker.value = '';
+  }
+
+  function stageFor(species, pose) {
+    return STAGES.find((s) => s.species === species && s.pose === pose)
+      || STAGES.find((s) => s.species === species);
+  }
+
+  function redraw() {
+    lawn.replaceChildren();
+    const shown = cats
+      .filter((b) => save.park[b.species] !== false && (!favoritesOnly || save.park['fav-' + b.species]))
+      .sort((a, b) => Number(Boolean(save.park['fav-' + b.species])) - Number(Boolean(save.park['fav-' + a.species])))
+      .slice(0, 8);
+    runTogether.disabled = shown.length < 2;
+    const scenery = el('div', { class: 'park-scenery' });
+    lawn.append(scenery);
+    for (const deco of decorations) {
+      const position = save.park['decor-' + deco.id] ?? (deco.id === 'flower' ? 'right' : 'off');
+      if (!deco.earned || !['left', 'center', 'right'].includes(position)) continue;
+      const mark = el('span', { class: 'park-' + position, title: t(deco.name), 'aria-label': t(deco.name) }, deco.icon);
+      scenery.append(mark);
+    }
+    const canvasList = [];
+    shown.forEach((breed, order) => {
+      const id = breed.species;
+      const index = state.get(id) ?? (order % activities.length);
+      const [activityPose, activityKey] = activities[index];
+      const preview = featuredPose.get(id);
+      const pose = preview ?? activityPose;
+      const motion = preview !== undefined ? '' : activityPose === 3 ? 'walking' : activityPose === 5 ? 'napping' : '';
+      const st = stageFor(id, pose);
+      const tile = el('button', { type: 'button', class: `park-cat park-${pose} ${motion}` });
+      tile.dataset.park = id;
+      tile.style.setProperty('--delay', `${(order * 0.37) % 2}s`);
+      const canvas = el('canvas', { 'aria-hidden': 'true' });
+      const size = breed.size[1];
+      canvas.className = size === 'Toy' || size === 'Small' ? 'park-small'
+        : size === 'Large' || size === 'Medium to large' ? 'park-large' : '';
+      const caption = el('span', {}, `${save.park['fav-' + id] ? '★ ' : ''}${catLabel(id)} · ${preview !== undefined ? poseName(preview) : t(activityKey)}`);
+      tile.append(canvas, caption);
+      tile.addEventListener('click', () => {
+        clearPreview(id);
+        state.set(id, (index + 1) % activities.length);
+        const [nextPose, nextKey] = activities[state.get(id)];
+        redraw();
+        const heart = el('span', { class: 'heart' }, '♥');
+        heart.style.left = `${35 + Math.random() * 40}%`;
+        heart.style.top = '10px';
+        const again = lawn.querySelector(`[data-park="${id}"]`);
+        if (again) {
+          again.append(heart);
+          setTimeout(() => heart.remove(), 1000);
+        }
+        Audio.meow(0.9 + Math.random() * 0.4);
+        if (save.settings.vibration && navigator.vibrate) navigator.vibrate(12);
+        interaction.replaceChildren(document.createTextNode(`${catLabel(id)} · ${t(nextKey)} `));
+        const view = el('button', { type: 'button', class: 'chip' }, t('openBook'));
+        view.addEventListener('click', () => show('book-cat', id));
+        interaction.append(view);
+        again?.focus({ preventScroll: true });
+      });
+      lawn.append(tile);
+      canvasList.push([canvas, st]);
+    });
+    if (!shown.length) {
+      lawn.append(el('p', { class: 'muted' }, favoritesOnly ? t('favoritesHint') : t('chooseParkCats')));
+    }
+    requestAnimationFrame(() => {
+      for (const [canvas, st] of canvasList) if (st) drawSprite(canvas, st, { padding: 4 });
+    });
+  }
+
   const picks = el('details', { class: 'sheet' });
   picks.append(el('summary', {}, t('chooseParkCats')));
   for (const breed of cats) {
+    const id = breed.species;
     const label = el('label', {});
     const box = el('input', { type: 'checkbox' });
-    box.checked = save.park[breed.species] !== false;
+    box.checked = save.park[id] !== false;
     box.addEventListener('change', () => {
-      save.park[breed.species] = box.checked;
+      save.park[id] = box.checked;
       persist();
-      renderPark();
+      redraw();
     });
-    label.append(breedName(breed), box);
+    label.append(el('span', {}, breedName(breed)), box);
     picks.append(label);
+
+    const controls = el('div', { class: 'pet-controls' });
+    const nickname = el('input', { type: 'text', maxlength: '28', placeholder: t('nameYourCat'), 'aria-label': `${breedName(breed)} · ${t('nameYourCat')}` });
+    nickname.value = typeof save.park['name-' + id] === 'string' ? save.park['name-' + id] : '';
+    nickname.addEventListener('change', () => {
+      save.park['name-' + id] = nickname.value.trim().slice(0, 28);
+      persist();
+      redraw();
+    });
+    const favorite = el('button', { type: 'button', class: 'secondary' });
+    const writeFavorite = () => {
+      const marked = Boolean(save.park['fav-' + id]);
+      favorite.setAttribute('aria-pressed', String(marked));
+      favorite.textContent = `${marked ? '★ ' : '☆ '}${t('favorite')}`;
+    };
+    favorite.addEventListener('click', () => {
+      save.park['fav-' + id] = !save.park['fav-' + id];
+      writeFavorite();
+      persist();
+      redraw();
+    });
+    writeFavorite();
+    controls.append(nickname, favorite);
+
+    const posePicker = el('select', { 'aria-label': `${breedName(breed)} ${t('choosePose')}` });
+    posePicker.append(el('option', { value: '' }, t('parkActivities')));
+    const collected = [...new Set(Progress.breedStages(id).filter((s) => save.clears[s.id]).map((s) => s.pose))];
+    for (const pose of collected) posePicker.append(el('option', { value: String(pose) }, poseName(pose)));
+    posePicker.addEventListener('change', () => {
+      if (posePicker.value === '') featuredPose.delete(id);
+      else featuredPose.set(id, Number(posePicker.value));
+      redraw();
+    });
+    posePickers.set(id, posePicker);
+    controls.append(posePicker);
+    picks.append(controls);
   }
   app.append(picks);
 
-  const canvasList = [];
-  shown.forEach((breed, order) => {
-    const pose = [3, 0, 2, 1, 4][order % 5];
-    const st = STAGES.find((s) => s.species === breed.species && s.pose === pose);
-    const motion = pose === 3 ? 'walking' : pose === 2 ? 'napping' : '';
-    const btn = el('button', { type: 'button', class: `park-cat ${motion}` });
-    btn.style.setProperty('--delay', `${(order * 0.37) % 2}s`);
-    const canvas = el('canvas', { 'aria-hidden': 'true' });
-    btn.append(canvas, el('span', {}, breedName(breed)));
-    btn.addEventListener('click', () => {
-      const heart = el('span', { class: 'heart' }, '♥');
-      Audio.meow(0.9 + Math.random() * 0.4);
-      btn.classList.remove('walking');
-      btn.classList.add('jumping');
-      setTimeout(() => btn.classList.remove('jumping'), 600);
-      heart.style.left = `${35 + Math.random() * 40}%`;
-      heart.style.top = '12px';
-      btn.append(heart);
-      setTimeout(() => heart.remove(), 1000);
-      interaction.replaceChildren(document.createTextNode(`${breedName(breed)} · ${t('meow')} `));
-      const view = el('button', { type: 'button', class: 'chip' }, t('openBook'));
-      view.addEventListener('click', () => show('book-cat', breed.species));
-      interaction.append(view);
+  const decorPanel = el('details', { class: 'sheet' });
+  decorPanel.append(el('summary', {}, t('parkDecorations')));
+  for (const deco of decorations) {
+    const row = el('label', {});
+    row.append(el('span', {}, `${deco.icon} ${t(deco.name)}`));
+    const select = el('select', { 'aria-label': t(deco.name) });
+    const values = deco.earned
+      ? [['off', t('storeAway')], ['left', t('left')], ['center', t('center')], ['right', t('right')]]
+      : [['off', t('locked')]];
+    for (const [value, text] of values) select.append(el('option', { value }, text));
+    select.disabled = !deco.earned;
+    select.value = deco.earned ? (save.park['decor-' + deco.id] ?? (deco.id === 'flower' ? 'right' : 'off')) : 'off';
+    select.addEventListener('change', () => {
+      save.park['decor-' + deco.id] = select.value;
+      persist();
+      redraw();
     });
-    lawn.append(btn);
-    canvasList.push([canvas, st]);
-  });
-  if (!shown.length) {
-    lawn.append(el('p', { class: 'muted' }, t('chooseParkCats')));
+    row.append(select);
+    decorPanel.append(row);
   }
-  requestAnimationFrame(() => {
-    for (const [canvas, st] of canvasList) if (st) drawSprite(canvas, st, { padding: 4 });
-  });
+  app.append(decorPanel);
+  redraw();
 }
 
 /* -------------------------------------------------------------- world map */
+const MAP_POINTS = {
+  jp: [492, 138], asia: [424, 186], eurasia: [336, 96], europe: [292, 92],
+  middle_east: [356, 152], africa: [338, 214], north_america: [148, 112],
+  south_america: [212, 226], oceania: [524, 240], worldwide: [560, 58],
+};
+
+function paintMap(canvas, regions, numbers) {
+  canvas.width = 640;
+  canvas.height = 300;
+  const ctx = canvas.getContext('2d');
+  const sea = ctx.createLinearGradient(0, 0, 0, 300);
+  sea.addColorStop(0, '#d9eee6');
+  sea.addColorStop(1, '#c6e4dc');
+  ctx.fillStyle = sea;
+  ctx.fillRect(0, 0, 640, 300);
+  const land = [
+    [[36, 66], [88, 34], [140, 30], [176, 52], [206, 70], [196, 96], [156, 118], [120, 132], [92, 120], [58, 100]],
+    [[150, 130], [186, 142], [200, 168], [228, 190], [222, 226], [188, 258], [160, 246], [146, 210], [134, 172]],
+    [[252, 62], [300, 40], [356, 34], [402, 20], [470, 24], [540, 34], [596, 52], [600, 84], [552, 100], [512, 116],
+     [470, 104], [438, 122], [404, 112], [372, 128], [334, 112], [300, 118], [268, 104]],
+    [[286, 112], [332, 118], [366, 146], [352, 178], [330, 214], [300, 202], [286, 168], [262, 138]],
+    [[462, 210], [500, 196], [548, 204], [590, 226], [566, 252], [514, 258], [474, 242]],
+  ];
+  for (const shape of land) {
+    ctx.beginPath();
+    shape.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.fillStyle = '#b3d9a6';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#7fb28e';
+    ctx.stroke();
+  }
+  for (const region of regions) {
+    const [x, y] = MAP_POINTS[region.id] || [320, 150];
+    const done = region.found > 0;
+    ctx.beginPath();
+    ctx.arc(x, y, 16, 0, Math.PI * 2);
+    ctx.fillStyle = done ? '#2f7f66' : '#8aa79b';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(numbers.get(region.id) || ''), x, y + 1);
+  }
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#4d7c6a';
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.fillText('NEKOMINO', 16, 286);
+}
+
 function renderMap() {
   header(t('worldMap'), 'home');
   const map = Progress.mapProgress(save);
+  const numbers = new Map(map.regions.map((r, i) => [r.id, i + 1]));
+  const canvas = el('canvas', { class: 'map-art', 'aria-hidden': 'true' });
+  app.append(canvas);
+  paintMap(canvas, map.regions, numbers);
   const stat = el('div', { class: 'stat' });
-  stat.append(el('strong', {}, `${t('mapVisited')} ${map.visited} / ${map.total}`));
-  stat.append(el('progress', { max: map.total, value: map.visited }));
+  stat.append(el('strong', {}, `${t('mapVisited')} ${map.visited} / ${map.total} · ${t('mapSpecies')} ${map.species} / ${map.speciesTotal}`));
+  stat.append(el('progress', { max: map.speciesTotal, value: map.species }));
   app.append(stat);
-  const stat2 = el('div', { class: 'stat' });
-  stat2.append(el('strong', {}, `${t('mapSpecies')} ${map.species} / ${map.speciesTotal}`));
-  stat2.append(el('progress', { max: map.speciesTotal, value: map.species }));
-  app.append(stat2);
+
+  const found = new Set(Progress.discoveredSpecies(save));
+  const flags = [...new Set(SPECIES.filter((sp) => found.has(sp.id)).map((sp) => sp.flag))];
+  const shelf = el('div', { class: 'sheet row flag-shelf' });
+  shelf.append(el('strong', {}, t('collectedFlags')));
+  if (flags.length) {
+    for (const code of flags.slice(0, 24)) shelf.append(flagChip(code));
+  } else {
+    shelf.append(el('span', { class: 'muted' }, t('noFlags')));
+  }
+  app.append(shelf);
 
   const list = el('div', { class: 'map-list' });
   app.append(list);
   for (const region of map.regions) {
     const card = el('button', { type: 'button', class: `map-card${region.found ? ' visited' : ''}` });
-    const flags = el('span', { class: 'map-icon', 'aria-hidden': 'true' }, region.icon);
+    card.append(el('span', { class: 'map-index', 'aria-hidden': 'true' }, String(numbers.get(region.id))));
     const text = el('span', { class: 'map-text' });
     text.append(el('strong', {}, lang() === 0 ? region.label[0] : region.label[1]));
     text.append(el('small', {}, `${t('mapRegionFound')} ${region.found} / ${region.total}`));
     text.append(el('progress', { max: region.total, value: region.found }));
-    card.append(flags, text);
+    card.append(text);
     card.addEventListener('click', () => {
       Audio.ui();
       show('map-region', region.id);
@@ -1266,6 +1535,27 @@ function renderChallenge() {
     boards.append(btn);
   }
 
+  const noHint = noHintStages();
+  const records = save.records || {};
+  app.append(el('div', { class: 'section-head' }, el('h2', {}, t('noHintChallenge')),
+    el('span', {}, `${Object.keys(records).length} / ${noHint.length}`)));
+  app.append(el('p', { class: 'muted note' }, t('noHintDesc')));
+  const noHintList = el('div', { class: 'list' });
+  app.append(noHintList);
+  for (const st of noHint) {
+    const breed = breedOf.get(st.species);
+    const best = records[st.id];
+    const locked = !stageOpen(st, save);
+    const btn = el('button', { type: 'button' });
+    btn.append(el('span', {}, `${breedName(breed)} · ${poseName(st.pose)}`));
+    btn.append(el('small', { class: 'muted' }, locked ? 'PRO' : best ? `${t('bestMoves')} ${best}` : t('noHintStart')));
+    btn.addEventListener('click', () => {
+      Audio.ui();
+      if (locked) return show('pro', { from: 'challenge', species: st.species });
+      startStage(st, { mode: 'nohint' });
+    });
+    noHintList.append(btn);
+  }
   app.append(el('div', { class: 'section-head' }, el('h2', {}, t('challengeAll'))));
   const sheet = el('div', { class: 'sheet' });
   for (const row of groups.breeds) {
@@ -1369,23 +1659,47 @@ function renderDaily() {
 /* ---------------------------------------------------------------- quiz */
 function renderQuiz() {
   header(t('quizTitle'), 'home');
-  const q = Progress.quizQuestion(save, quizIndex, lang());
+  const owned = BREEDS.filter((b) => Progress.breedStages(b.species).some((s) => save.clears[s.id]));
+  if (!owned.length) {
+    const empty = el('div', { class: 'park-empty' });
+    empty.append(el('p', {}, t('quizLocked')));
+    const go = el('button', { type: 'button', class: 'btn primary' }, t('playHero'));
+    go.addEventListener('click', () => startStage(STAGES.find((s) => s.id === 'mike-0')));
+    empty.append(go);
+    app.append(empty);
+    return;
+  }
+  const tierBar = el('div', { class: 'row quiz-tiers' });
+  app.append(tierBar);
+  for (const [id, key] of [['beginner', 'quizBeginner'], ['advanced', 'quizAdvanced']]) {
+    const choice = button(t(key), () => {
+      quizTier = id;
+      quizIndex = 0;
+      Audio.ui();
+      show('quiz');
+    }, tierBar, 'secondary');
+    choice.setAttribute('aria-pressed', String(quizTier === id));
+  }
+  const q = Progress.quizQuestion(save, quizIndex, lang(), quizTier);
   const card = el('div', { class: 'quiz-card' });
-  const prompt = el('h2', {}, t(q.question));
-  card.append(prompt);
+  card.append(el('h2', {}, t(q.question)));
   const canvas = el('canvas', { 'aria-hidden': 'true' });
   card.append(canvas);
   const sp = q.species;
-  requestAnimationFrame(() => drawSprite(canvas, { image: sp.sprite, imagePalette: sp.spritePalette }, { locked: q.silhouette, padding: 4 }));
-  if (q.variant !== 'quizName' && q.variant !== 'quizSilhouette') card.append(el('p', { class: 'muted' }, speciesName(sp)));
+  const showPicture = ['quizName', 'quizSilhouette', 'quizOrigin', 'quizTrait', 'quizFamily', 'quizRegion', 'quizRarity', 'quizFlag'].includes(q.variant);
+  if (showPicture) {
+    requestAnimationFrame(() => drawSprite(canvas, { image: sp.sprite, imagePalette: sp.spritePalette }, { locked: q.silhouette, padding: 4 }));
+  }
+  if (q.reveal) card.append(el('p', { class: 'muted' }, speciesName(sp)));
+  const label = (value) => (typeof value === 'string' && value.startsWith('quiz') ? t(value) : value);
   const options = el('div', { class: 'quiz-options' });
   card.append(options);
   for (const option of q.options) {
-    const btn = el('button', { type: 'button' }, option);
+    const btn = el('button', { type: 'button' }, label(option));
     btn.addEventListener('click', () => {
       for (const child of options.children) {
         child.disabled = true;
-        if (child.textContent === q.correct) child.classList.add('correct');
+        if (child.dataset.value === q.correct) child.classList.add('correct');
         else if (child === btn) child.classList.add('wrong');
       }
       save.quiz.answered += 1;
@@ -1395,23 +1709,23 @@ function renderQuiz() {
       } else Audio.error();
       persist();
       const answer = el('div', { class: 'answer' });
-      answer.append(el('strong', {}, option === q.correct ? t('correctAnswer') : `${t('answerIs')}${q.correct}」`));
+      answer.append(el('strong', {}, option === q.correct ? t('correctAnswer') : `${t('answerIs')}${label(q.correct)}」`));
       answer.append(el('span', {}, q.fact));
       const next = el('button', { type: 'button', class: 'btn soft' }, t('next') || 'Next');
       next.addEventListener('click', () => {
         quizIndex += 1;
-        renderQuiz();
+        show('quiz');
       });
       answer.append(next);
       card.append(answer);
       next.focus();
     });
+    btn.dataset.value = option;
     options.append(btn);
   }
   app.append(card);
-  const score = el('p', { class: 'muted', style: 'margin-top:10px;font-size:.8rem;font-weight:700' },
-    `${L('こたえた', 'Answered')} ${save.quiz.answered} · ${L('せいかい', 'correct')} ${save.quiz.correct}`);
-  app.append(score);
+  app.append(el('p', { class: 'muted note' },
+    `${t('quizProgress')} ${quizIndex + 1} · ${L('こたえた', 'Answered')} ${save.quiz.answered} · ${L('せいかい', 'correct')} ${save.quiz.correct}`));
 }
 
 /* ------------------------------------------------------------ settings */
@@ -1445,6 +1759,22 @@ function renderSettings() {
   });
   sizeRow.append(seg);
   sheet.append(sizeRow);
+
+  for (const [key, label, options] of [
+    ['lift', t('pieceLift'), [t('liftLow'), t('liftNormal'), t('liftHigh')]],
+    ['snap', t('snapSensitivity'), [t('snapLow'), t('snapNormal'), t('snapHigh')]],
+  ]) {
+    const row = el('label', {}, label);
+    const select = el('select', {});
+    options.forEach((text, i) => select.append(el('option', { value: String(i) }, text)));
+    select.value = String(save.settings[key] ?? 1);
+    select.addEventListener('change', () => {
+      save.settings[key] = Number(select.value);
+      persist();
+    });
+    row.append(select);
+    sheet.append(row);
+  }
 
   for (const [key, label] of [['bgm', 'BGM'], ['sfx', t('sfx')], ['vibration', t('vibration')], ['motion', t('reduceMotion')]]) {
     const row = el('label', {});
@@ -1605,6 +1935,8 @@ function boot() {
   renderNav();
   show('home');
   const opening = $('#opening');
+  const openingCat = document.getElementById('opening-cat');
+  if (openingCat) requestAnimationFrame(() => drawSprite(openingCat, STAGES.find((s) => s.id === 'mike-3') || STAGES[0], { padding: 6 }));
   const close = () => opening.classList.add('gone');
   $('#opening-skip').addEventListener('click', close);
   setTimeout(close, CONFIG.openingMs);

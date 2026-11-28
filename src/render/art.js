@@ -148,20 +148,21 @@ export function drawBoard(canvas, game, { showDone = true } = {}) {
     p.cells.forEach(([a, b]) => occupied.set(p.at[0] + a + ',' + (p.at[1] + b), i));
   });
 
-  // 1) a pale picture of the whole cat under the empty slots, so the goal
-  //    is visible at a glance (the placed pieces will cover their part)
-  if (!game.done && stage.image) {
-    ctx.save();
-    ctx.globalAlpha = 0.50;
-    drawGhostImage(ctx, stage, x0, y0, cell);
-    ctx.restore();
-  }
-  // a faint grid over the empty part only, so the silhouette stays soft
-  ctx.strokeStyle = 'rgba(120,96,82,.13)';
-  ctx.lineWidth = 0.6;
-  for (const [x, y] of stage.pixels) {
-    if (occupied.has(x + ',' + y)) continue;
-    ctx.strokeRect(x0 + x * cell + 0.4, y0 + y * cell + 0.4, cell - 0.8, cell - 0.8);
+  // 1) empty slots: a soft checker with a pale copy of the cat's own ink, so
+  //    the goal reads at a glance and the picture grows as pieces land
+  for (const [x, y, ink] of stage.pixels) {
+    const spot = x + ',' + y;
+    if (occupied.has(spot)) continue;
+    const left = x0 + x * cell;
+    const top = y0 + y * cell;
+    ctx.fillStyle = (x + y) % 2 ? '#ded2ee' : '#eae2f6';
+    ctx.fillRect(left, top, cell + 0.5, cell + 0.5);
+    ctx.globalAlpha = 0.40;
+    paintInk(ctx, stage, ink, left, top, cell);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(120,96,82,.14)';
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(left + 0.4, top + 0.4, cell - 0.8, cell - 0.8);
   }
 
   // 3) placed pieces, drawn from their own ink
@@ -195,8 +196,8 @@ export function drawBoard(canvas, game, { showDone = true } = {}) {
         ctx.lineTo(left + bx * cell, top + by * cell);
       }
     }
-    ctx.strokeStyle = selected ? '#7c4dff' : 'rgba(58,42,48,.55)';
-    ctx.lineWidth = selected ? 2.6 : 1.4;
+    ctx.strokeStyle = selected ? '#7c4dff' : 'rgba(58,42,48,.34)';
+    ctx.lineWidth = selected ? 2.4 : 1.1;
     ctx.lineJoin = 'round';
     ctx.stroke();
   }

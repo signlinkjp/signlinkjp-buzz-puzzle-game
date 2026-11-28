@@ -144,11 +144,14 @@ const house = STAGES.filter((s) => s.species && !s.big && !s.catBoard);
 const big = STAGES.filter((s) => s.big);
 const pent = STAGES.filter((s) => s.challenge && /×/.test(s.challenge));
 const catBoards = STAGES.filter((s) => s.catBoard);
-check('stages: 112 cat + 12 big + 3 pentomino + 12 cat boards',
-  STAGES.length === 139 && house.filter((s) => !s.big).length === 112 && big.length === 12
+check('stages: 140 cat + 12 big + 3 pentomino + 12 cat boards',
+  STAGES.length === 167 && house.filter((s) => !s.big).length === 140 && big.length === 12
   && pent.length === 3 && catBoards.length === 12, STAGES.length);
-check('stages: eight poses for every house cat',
-  [0, 1, 2, 3, 4, 5, 6, 7].every((p) => house.filter((s) => s.pose === p && !s.big).length === 14));
+check('stages: ten poses for every house cat',
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].every((p) => house.filter((s) => s.pose === p && !s.big).length === 14));
+check('stages: the difficulty curve starts at four pieces',
+  house.filter((s) => s.pose === 0).every((s) => s.solution.length >= 4 && s.solution.length <= 6)
+  && house.some((s) => s.solution.length === 4));
 check('boards: every cat board is sixty cells of twelve pentominoes',
   catBoards.every((b) => b.pixels.length === 60 && b.solution.length === 12
     && b.solution.every(([, pts]) => pts.length === 5)));
