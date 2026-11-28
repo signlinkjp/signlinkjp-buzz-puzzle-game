@@ -1,21 +1,29 @@
 /** Local, private storage. Nothing leaves the device. */
 import { CONFIG } from './config.js';
 
-const DEFAULTS = Object.freeze({
-  version: 1,
-  language: 'ja',
-  textSize: 'standard',
-  bgm: true,
-  sfx: true,
-  vibration: true,
+export const DEFAULTS = Object.freeze({
+  version: 2,
   pro: false,
-  lastStage: null,
   seenOpening: false,
-  progress: {},
-  collected: [],
-  daily: {},
-  stats: { plays: 0, clears: 0 },
+  clears: {},
+  boards: {},
+  solutions: {},
+  park: {},
+  quiz: { answered: 0, correct: 0 },
+  stats: { plays: 0, clears: 0, pieces: 0 },
+  settings: {
+    lang: 0,
+    size: 0,
+    bgm: false,
+    sfx: true,
+    vibration: true,
+    motion: false,
+  },
 });
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
 
 function rawStorage() {
   try {
@@ -27,21 +35,25 @@ function rawStorage() {
 
 export function load() {
   const store = rawStorage();
-  if (!store) return structuredClone(DEFAULTS);
+  const fresh = clone(DEFAULTS);
+  if (!store) return fresh;
   try {
     const raw = store.getItem(CONFIG.storageKey);
-    if (!raw) return structuredClone(DEFAULTS);
+    if (!raw) return fresh;
     const parsed = JSON.parse(raw);
     return {
-      ...structuredClone(DEFAULTS),
+      ...fresh,
       ...parsed,
-      progress: { ...(parsed.progress || {}) },
-      collected: Array.isArray(parsed.collected) ? parsed.collected : [],
-      daily: parsed.daily || {},
-      stats: { ...DEFAULTS.stats, ...(parsed.stats || {}) },
+      clears: { ...(parsed.clears || {}) },
+      boards: { ...(parsed.boards || {}) },
+      solutions: { ...(parsed.solutions || {}) },
+      park: { ...(parsed.park || {}) },
+      quiz: { ...fresh.quiz, ...(parsed.quiz || {}) },
+      stats: { ...fresh.stats, ...(parsed.stats || {}) },
+      settings: { ...fresh.settings, ...(parsed.settings || {}) },
     };
   } catch {
-    return structuredClone(DEFAULTS);
+    return fresh;
   }
 }
 
@@ -64,5 +76,3 @@ export function clear() {
     /* ignore */
   }
 }
-
-export { DEFAULTS };

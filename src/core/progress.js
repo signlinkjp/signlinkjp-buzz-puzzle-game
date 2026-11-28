@@ -1,134 +1,161 @@
-/** Stage unlocking, collection and the daily challenge. */
-import { STAGES, STAGE_BY_ID } from '../../data/stages.js';
-import { SPECIES } from '../../data/species.js';
+/** Unlock rules, the 130-entry book, daily puzzle and quiz. */
+import { STAGES, POSES } from '../../data/stages.js';
+import { BREEDS } from '../../data/breeds.js';
+import { SPECIES, LOOKS, REGIONS } from '../../data/species.js';
+import { CONFIG } from '../config.js';
 
-const BY_ID = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
+export { STAGES, POSES, BREEDS, SPECIES, LOOKS, REGIONS };
 
-export { STAGES, STAGE_BY_ID };
+export const CAT_STAGES = STAGES.filter((s) => !s.challenge);
+export const PENT_STAGES = STAGES.filter((s) => s.challenge && /×/.test(s.challenge));
+export const BIG_STAGES = STAGES.filter((s) => s.big);
+export const byId = new Map(STAGES.map((s) => [s.id, s]));
+export const breedOf = new Map(BREEDS.map((b) => [b.species, b]));
+export const speciesOf = new Map(SPECIES.map((s) => [s.id, s]));
 
-export function speciesById(id) {
-  return BY_ID[id] || null;
+export const POSE_KEYS = ['poseSit', 'poseStand', 'poseLoaf', 'poseWalk', 'poseStretch'];
+
+export function poseName(pose) {
+  return POSE_KEYS[pose] || POSE_KEYS[0];
 }
 
-export function stageNumber(stage) {
-  return stage.kind === 'kitten' ? stage.index : 26 + stage.index;
+export function stagesFor(species) {
+  return STAGES.filter((s) => s.species === species && s.challenge !== undefined && !s.big);
+}
+
+export function bigStage(species) {
+  return STAGES.find((s) => s.species === species &&s.big);
+}
+
+export function breedStages(species) {
+  return STAGES.filter((s) => s.species === species && !s.challenge);
+}
+
+export function isPro(stage) {
+  return Boolean(stage.pro);
+}
+
+export function stageOpen(stage, save) {
+  if (!stage) return false;
+  if (stage.challenge && /×/.test(stage.challenge)) return stage.pro ? save.pro : true;
+  return stage.pro ? save.pro : true;
+}
+
+export function isCleared(save, id) {
+  return Boolean(save.clears[id]);
+}
+
+export function clearedCount(save) {
+  return Object.keys(save.clears).filter((id) => CAT_STAGES.some((s) => s.id === id)).length;
+}
+
+/** Species become known when a stage of the same coat look is cleared. */
+export function discoveredLooks(save) {
+  const looks = new Set();
+  for (const id of Object.keys(save.clears)) {
+    const stage = byId.get(id);
+    if (!stage || !stage.species) continue;
+    const sp = speciesOf.get(stage.species);
+    if (sp) looks.add(sp.look);
+  }
+  return looks;
+}
+
+export function discoveredSpecies(save) {
+  const looks = discoveredLooks(save);
+  return SPECIES.filter((sp) => looks.has(sp.look)).map((sp) => sp.id);
+}
+
+export function bookEntryVisible(sp, save) {
+  return save.pro || discoveredLooks(save).has(sp.look);
+}
+
+export function bookProgress(save) {
+  const total = SPECIES.length;
+  const found = discoveredSpecies(save).length;
+  return { found, total, percent: total ? Math.round((found * 100) / total) : 0 };
+}
+
+export function collectionStats(save) {
+  const cleared = CAT_STAGES.filter((s) => save.clears[s.id]);
+  const poses = new Set(cleared.map((s) => `${s.species}-${s.pose}`));
+  const cats = new Set(cleared.map((s) => s.species));
+  return {
+    poses: poses.size,
+    posesTotal: STAGES.filter((s) => s.species && !/×/.test(s.challenge || '')).length,
+    cats: cats.size,
+    catsTotal: BREEDS.length,
+    cleared: cleared.length,
+    total: CAT_STAGES.length,
+    percent: Math.round((cleared.length * 100) / CAT_STAGES.length),
+  };
+}
+
+export function poseProgress(save) {
+  return POSES.map(([ja, en], pose) => {
+    const list = CAT_STAGES.filter((s) => s.pose === pose);
+    return { pose, ja, en, done: list.filter((s) => save.clears[s.id]).length, total: list.length };
+  });
+}
+
+export function parkCats(save) {
+  return BREEDS.filter((b) => breedStages(b.species).some((s) => save.clears[s.id]));
+}
+
+export function dailyStage(save, date = new Date()) {
+  const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+  const pool = CAT_STAGES.filter((s) => !s.pro);
+  const stage = pool[Math.abs(day) % pool.length];
+  return { stage, key: date.toISOString().slice(0, 10), done: Boolean(save.clears[stage.id]) };
+}
+
+const QUIZ_VARIANTS = ['quizName', 'quizOrigin', 'quizTrait', 'quizSilhouette'];
+
+export function quizQuestion(save, index, langIndex) {
+  const found = discoveredSpecies(save).map((id) => speciesOf.get(id));
+  const pool = found.length ? found : SPECIES.filter((s) => breedOf.has(s.id));
+  const target = pool[Math.abs(index) % pool.length];
+  const variant = QUIZ_VARIANTS[index % QUIZ_VARIANTS.length];
+  const lang = langIndex === 0 ? 0 : 1;
+  const value = (sp) => {
+    if (variant === 'quizName') return sp[lang === 0 ? 'ja' : 'en'];
+    if (variant === 'quizOrigin') return sp.origin[lang];
+    if (variant === 'quizTrait') return sp.fact[lang];
+    return sp[lang === 0 ? 'ja' : 'en'];
+  };
+  const correct = value(target);
+  const options = [correct];
+  for (const sp of SPECIES) {
+    if (options.length >= 4) break;
+    const v = value(sp);
+    if (v && v !== correct && !options.includes(v)) options.push(v);
+  }
+  for (let i = 0; i < (index + target.id.length) % 4; i++) options.push(options.shift());
+  return {
+    index,
+    variant,
+    species: target,
+    question: variant,
+    options,
+    correct,
+    silhouette: variant === 'quizSilhouette',
+    fact: target.fact[lang],
+  };
+}
+
+export function proBenefits() {
+  return ['proC1', 'proC2', 'proC3', 'proC4', 'proC5'];
 }
 
 export function totalStages() {
   return STAGES.length;
 }
 
-export function clearedCount(state) {
-  return Object.values(state.progress || {}).filter((p) => p && p.done).length;
+export function stageTitle(stage, langIndex) {
+  if (stage.challenge && /×/.test(stage.challenge)) return stage.challenge;
+  const breed = breedOf.get(stage.species);
+  const name = breed ? (langIndex === 0 ? breed.nameJa : breed.nameEn) : stage.species;
+  return `${name} · ${stage.challenge || ''}`.trim();
 }
 
-export function collectedCount(state) {
-  return (state.collected || []).length;
-}
-
-export function isCollected(state, speciesId) {
-  return (state.collected || []).includes(speciesId);
-}
-
-/** A fusion stage needs every cat it is built from to be in the catalogue. */
-export function fusionNeeds(stage) {
-  if (Array.isArray(stage.needs)) return stage.needs;
-  return (stage.pieces || []).map((p) => p.species).filter(Boolean);
-}
-
-export function missingCats(stage, state) {
-  return fusionNeeds(stage).filter((id) => !isCollected(state, id));
-}
-
-export function stageState(stage, state) {
-  if (state.progress && state.progress[stage.id] && state.progress[stage.id].done) return 'done';
-  if (stage.pro && !state.pro) return 'pro';
-  if (stage.kind === 'fusion') {
-    if (missingCats(stage, state).length) return 'needs';
-    return 'open';
-  }
-  if (stage.kind === 'kitten' && stage.chapter === 'world') {
-    const prev = STAGES.find((s) => s.kind === 'kitten' && s.index === stage.index - 1);
-    if (prev && !(state.progress || {})[prev.id]) return 'locked';
-  }
-  if (stage.kind === 'kitten' && stage.chapter === 'basic' && stage.index > 1) {
-    const prev = STAGES.find((s) => s.kind === 'kitten' && s.index === stage.index - 1);
-    if (prev && !(state.progress || {})[prev.id]) return 'locked';
-  }
-  return 'open';
-}
-
-export function canPlay(stage, state) {
-  return stageState(stage, state) === 'open' || stageState(stage, state) === 'done';
-}
-
-export function nextStage(state) {
-  if (state.lastStage && STAGE_BY_ID[state.lastStage]) return STAGE_BY_ID[state.lastStage];
-  for (const s of STAGES) {
-    if (stageState(s, state) === 'open') return s;
-  }
-  return STAGES[0];
-}
-
-export function recordClear(state, stage, result) {
-  state.progress = state.progress || {};
-  const prev = state.progress[stage.id] || {};
-  const betterMoves = prev.bestMoves == null || result.moves < prev.bestMoves;
-  const betterTime = prev.bestTime == null || result.time < prev.bestTime;
-  state.progress[stage.id] = {
-    done: true,
-    bestMoves: betterMoves ? result.moves : prev.bestMoves,
-    bestTime: betterTime ? result.time : prev.bestTime,
-    stars: Math.max(prev.stars || 0, result.stars),
-    plays: (prev.plays || 0) + 1,
-  };
-  const add = (id) => {
-    if (id && !state.collected.includes(id)) state.collected.push(id);
-  };
-  add(stage.species);
-  if (stage.kind === 'fusion') {
-    for (const p of stage.pieces) add(p.species);
-  }
-  state.stats = state.stats || { plays: 0, clears: 0 };
-  state.stats.clears += 1;
-  state.lastStage = stage.id;
-  return { betterMoves, betterTime };
-}
-
-/** deterministic date key in the player's own timezone */
-export function todayKey(date = new Date()) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function hashString(text) {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-export function dailyStage(state, date = new Date()) {
-  const key = todayKey(date);
-  const pool = STAGES.filter((s) => s.kind === 'kitten' && canPlay(s, state));
-  const list = pool.length ? pool : STAGES.filter((s) => s.kind === 'kitten' && !s.pro);
-  const stage = list[hashString('buzz-' + key) % list.length];
-  return { key, stage, done: Boolean(state.daily && state.daily[key]) };
-}
-
-export function markDaily(state, key) {
-  state.daily = state.daily || {};
-  state.daily[key] = true;
-}
-
-export function isFree(stage) {
-  return !stage.pro;
-}
-
-export function chapterOf(stage) {
-  return stage.chapter;
-}
+export { CONFIG };

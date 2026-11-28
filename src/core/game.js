@@ -1,158 +1,292 @@
-/** Puzzle state machine. Pure data — the UI only reads and calls these. */
-import { xform, key, bbox } from './geometry.js';
+/** Puzzle state and rules, independent of the DOM. */
+import { key, normalize, rotate, flip, valid, occupancy, solved, canonicalSolution } from './engine.js';
 
-export function createGame(stage) {
-  return {
-    stage,
-    targetSet: new Set(stage.cells.map(([x, y]) => key(x, y))),
-    pieces: stage.pieces.map((p, i) => ({
-      id: p.id,
-      cells: p.cells,
-      color: p.color == null ? i : p.color,
-      rot: 0,
-      flip: false,
+export function buildMask(stage) {
+  const mask = new Map();
+  for (const [x, y, ink] of stage.pixels) mask.set(key(x, y), ink);
+  return mask;
+}
+
+/* ---- pieces keep their own artwork, aligned with their cells ---------- */
+function normalizePairs(pairs) {
+  const mx = Math.min(...pairs.map((p) => p.x));
+  const my = Math.min(...pairs.map((p) => p.y));
+  return pairs
+    .map((p) => ({ x: p.x - mx, y: p.y - my, ink: p.ink }))
+    .sort((a, b) => a.y - b.y || a.x - b.x);
+}
+const rotatePairs = (pairs) => normalizePairs(pairs.map((p) => ({ x: -p.y, y: p.x, ink: p.ink })));
+const flipPairs = (pairs, vertical = false) =>
+  normalizePairs(pairs.map((p) => ({ x: vertical ? p.x : -p.x, y: vertical ? -p.y : p.y, ink: p.ink })));
+
+function inkAt(stage, x, y) {
+  for (const [px, py, ink] of stage.pixels) if (px === x && py === y) return ink;
+  return null;
+}
+
+function solutionPairs(stage, index) {
+  return stage.solution[index][1].map(([x, y]) => ({ x, y, ink: inkAt(stage, x, y) }));
+}
+
+export function scramblePairs(pairs, index, pose) {
+  let result = normalizePairs(pairs);
+  if (index % 2 === 0 && pose > 0) result = flipPairs(result, false);
+  for (let i = 0; i < (index + 1) % 4; i++) result = rotatePairs(result);
+  return result;
+}
+
+export function initialPieces(stage) {
+  return stage.solution.map(([label], i) => {
+    const pairs = scramblePairs(solutionPairs(stage, i), i, stage.pose ?? 0);
+    return {
+      label,
+      cells: pairs.map((p) => [p.x, p.y]),
+      ink: pairs.map((p) => p.ink),
       at: null,
-      placedCells: null,
-      sol: p.sol,
-      species: p.species || stage.species,
-    })),
-    occupied: new Set(),
-    history: [],
-    selectedId: null,
-    moves: 0,
-    hints: stage.kind === 'kitten' ? 3 : 3,
-    started: false,
-    elapsed: 0,
-    done: false,
-  };
-}
-
-export function pieceById(game, id) {
-  return game.pieces.find((p) => p.id === id) || null;
-}
-
-export function shapeOf(piece, rot = piece.rot, flip = piece.flip) {
-  return xform(piece.cells, rot, flip);
-}
-
-export function shapeAt(piece, x, y) {
-  return shapeOf(piece).map(([cx, cy]) => [cx + x, cy + y]);
-}
-
-export function fits(game, piece, x, y, rot = piece.rot, flip = piece.flip) {
-  return xform(piece.cells, rot, flip).every(([cx, cy]) => {
-    const k = key(cx + x, cy + y);
-    return game.targetSet.has(k) && !game.occupied.has(k);
+    };
   });
 }
 
-export function select(game, id) {
-  const piece = pieceById(game, id);
+export function applyRotation(piece) {
+  const pairs = normalizePairs(piece.cells.map(([x, y], i) => ({ x: -y, y: x, ink: piece.ink[i] })));
+  piece.cells = pairs.map((p) => [p.x, p.y]);
+  piece.ink = pairs.map((p) => p.ink);
+}
+
+export function applyFlip(piece, vertical = false) {
+  const pairs = normalizePairs(
+    piece.cells.map(([x, y], i) => ({ x: vertical ? x : -x, y: vertical ? -y : y, ink: piece.ink[i] })),
+  );
+  piece.cells = pairs.map((p) => [p.x, p.y]);
+  piece.ink = pairs.map((p) => p.ink);
+}
+
+export function applySolution(piece, stage, index) {
+  const pairs = normalizePairs(solutionPairs(stage, index));
+  piece.cells = pairs.map((p) => [p.x, p.y]);
+  piece.ink = pairs.map((p) => p.ink);
+}
+
+export function createGame(stage, { hints = 3 } = {}) {
+  return {
+    stage,
+    mask: buildMask(stage),
+    pieces: initialPieces(stage),
+    selected: -1,
+    history: [],
+    hintsLeft: hints,
+    moves: 0,
+    startedAt: Date.now(),
+    done: false,
+    completing: 0,
+    hint: null,
+    hover: null,
+    zoom: 1,
+    pan: [0, 0],
+    pointers: new Map(),
+    tray: { unused: true, sort: 'original', expanded: false },
+  };
+}
+
+export function pieceAt(game, x, y) {
+  const found = occupancy(game.pieces).get(key(x, y));
+  return found === undefined ? -1 : found;
+}
+
+export function select(game, index) {
+  if (game.selected !== index) game.hint = null;
+  game.selected = index;
+  game.hover = null;
+}
+
+export function checkpoint(game) {
+  game.history.push({
+    pieces: game.pieces.map((p) => ({ ...p, cells: p.cells.map((c) => [...c]) })),
+    selected: game.selected,
+    hintsLeft: game.hintsLeft,
+  });
+  if (game.history.length > 120) game.history.shift();
+  game.hint = null;
+}
+
+export function transform(game, kind, vertical) {
+  const piece = game.pieces[game.selected];
   if (!piece || piece.at) return false;
-  game.selectedId = game.selectedId === id ? null : id;
+  checkpoint(game);
+  if (kind === 'rotate') applyRotation(piece);
+  else applyFlip(piece, Boolean(vertical));
   return true;
 }
 
-export function rotate(game, dir = 1) {
-  const piece = pieceById(game, game.selectedId);
-  if (!piece || piece.at) return false;
-  piece.rot = ((piece.rot + dir) % 4 + 4) % 4;
-  return true;
-}
-
-export function flip(game) {
-  const piece = pieceById(game, game.selectedId);
-  if (!piece || piece.at) return false;
-  piece.flip = !piece.flip;
-  return true;
-}
-
-export function place(game, id, x, y) {
-  const piece = pieceById(game, id);
-  if (!piece || piece.at) return false;
-  const cells = shapeAt(piece, x, y);
-  if (!fits(game, piece, x, y)) return false;
-  piece.at = { x, y };
-  piece.placedCells = cells;
-  for (const [cx, cy] of cells) game.occupied.add(key(cx, cy));
-  game.history.push({ id, x, y, rot: piece.rot, flip: piece.flip });
+export function place(game, index, target, save) {
+  if (!game || game.completing || index < 0 || !target) return { ok: false, reason: 'invalid' };
+  const piece = game.pieces[index];
+  if (!valid(piece.cells, target[0], target[1], game.mask, occupancy(game.pieces, index))) {
+    return { ok: false, reason: 'blocked' };
+  }
+  if (piece.at && piece.at[0] === target[0] && piece.at[1] === target[1]) return { ok: true, same: true };
+  checkpoint(game);
+  piece.at = [target[0], target[1]];
+  game.selected = index;
+  game.hover = null;
   game.moves += 1;
-  game.selectedId = null;
-  game.started = true;
-  game.done = game.occupied.size === game.stage.cells.length;
-  return true;
+  if (solved(game.pieces, game.mask)) {
+    const first = !save.clears[game.stage.id];
+    game.done = true;
+    finish(game, save);
+    return { ok: true, complete: true, first };
+  }
+  persistBoard(game, save);
+  return { ok: true };
 }
 
-export function lift(game, id) {
-  const piece = pieceById(game, id);
-  if (!piece || !piece.at) return false;
-  for (const [cx, cy] of piece.placedCells) game.occupied.delete(key(cx, cy));
-  piece.at = null;
-  piece.placedCells = null;
-  // an explicit lift cancels the matching history entry
-  const idx = game.history.map((h) => h.id).lastIndexOf(id);
-  if (idx >= 0) game.history.splice(idx, 1);
-  game.moves = Math.max(0, game.moves - 1);
-  game.done = false;
-  return true;
+export function finish(game, save) {
+  const stage = game.stage;
+  const first = !save.clears[stage.id];
+  const newPose = !save.clears[stage.id];
+  save.clears[stage.id] = {
+    moves: game.moves,
+    time: Math.round((Date.now() - game.startedAt) / 1000),
+    at: new Date().toISOString().slice(0, 10),
+  };
+  save.stats.clears += 1;
+  delete save.boards[stage.id];
+  if (stage.challenge && /×/.test(stage.challenge)) {
+    const signature = canonicalSolution(
+      game.pieces.map((p) => ({ ...p, at: p.at || [0, 0] })),
+      stage.w,
+      stage.h,
+    );
+    const album = (save.solutions[stage.id] ||= []);
+    if (!album.includes(signature)) album.push(signature);
+  }
+  return { first, newPose };
+}
+
+export function persistBoard(game, save) {
+  save.boards[game.stage.id] = game.pieces.map(({ cells, at }) => ({ cells, at }));
+  return save;
+}
+
+export function restorePieces(stage, mask, saved) {
+  const fresh = initialPieces(stage);
+  if (!Array.isArray(saved) || saved.length !== fresh.length) return fresh;
+  const resumed = initialPieces(stage);
+  for (let i = 0; i < fresh.length; i++) {
+    const entry = saved[i];
+    if (!entry || !Array.isArray(entry.cells)) return fresh;
+    let form = normalizePairs(solutionPairs(stage, i));
+    const variants = [];
+    for (const vert of [null, false, true]) {
+      let current = vert === null ? form : flipPairs(form, vert);
+      for (let j = 0; j < 4; j++) {
+        variants.push({ key: JSON.stringify(current.map((p) => [p.x, p.y])), pairs: current });
+        current = rotatePairs(current);
+      }
+    }
+    const normalized = JSON.stringify(normalize(entry.cells));
+    const match = variants.find((v) => JSON.stringify(JSON.parse(v.key)) === normalized);
+    if (!match) return fresh;
+    const at = entry.at;
+    if (at !== null) {
+      if (
+        !Array.isArray(at) ||
+        at.length !== 2 ||
+        !at.every(Number.isInteger) ||
+        !valid(entry.cells, at[0], at[1], mask, occupancy(resumed))
+      ) {
+        return fresh;
+      }
+    }
+    resumed[i] = {
+      ...resumed[i],
+      cells: match.pairs.map((p) => [p.x, p.y]),
+      ink: match.pairs.map((p) => p.ink),
+      at,
+    };
+  }
+  return resumed;
 }
 
 export function undo(game) {
-  const last = game.history.pop();
-  if (!last) return false;
-  const piece = pieceById(game, last.id);
-  if (!piece || !piece.at) return false;
-  for (const [cx, cy] of piece.placedCells) game.occupied.delete(key(cx, cy));
-  piece.at = null;
-  piece.placedCells = null;
-  piece.rot = last.rot;
-  piece.flip = last.flip;
-  game.selectedId = last.id;
-  game.moves = Math.max(0, game.moves - 1);
+  const previous = game.history.pop();
+  if (!previous) return false;
+  game.pieces = previous.pieces;
+  game.selected = previous.selected;
+  game.hintsLeft = previous.hintsLeft;
+  game.hint = null;
+  game.hover = null;
   game.done = false;
   return true;
 }
 
-export function hintCells(game) {
-  if (game.hints <= 0) return null;
-  const piece = game.pieces.find((p) => !p.at);
-  if (!piece) return null;
-  const sol = piece.sol;
-  const cells = xform(piece.cells, sol.rot, sol.flip).map(([cx, cy]) => [cx + sol.x, cy + sol.y]);
-  game.hints -= 1;
-  return { id: piece.id, cells };
-}
-
-export function resetPieceOrientation(game, id) {
-  const piece = pieceById(game, id);
-  if (!piece || piece.at) return false;
-  piece.rot = 0;
-  piece.flip = false;
+export function removeSelected(game) {
+  const piece = game.pieces[game.selected];
+  if (!piece || !piece.at) return false;
+  checkpoint(game);
+  piece.at = null;
+  game.done = false;
   return true;
 }
 
-export function progressRatio(game) {
-  return game.stage.cells.length ? game.occupied.size / game.stage.cells.length : 0;
+export function hint(game) {
+  if (game.hintsLeft <= 0) return { ok: false, reason: 'empty' };
+  const taken = occupancy(game.pieces);
+  const order = [];
+  for (const i of [game.selected, ...game.pieces.map((_, n) => n)]) {
+    if (i >= 0 && !order.includes(i)) order.push(i);
+  }
+  const match = order.find(
+    (i) => !game.pieces[i].at && game.stage.solution[i][1].every(([x, y]) => !taken.has(key(x, y))),
+  );
+  if (match === undefined) return { ok: false, reason: 'occupied' };
+  checkpoint(game);
+  const points = game.stage.solution[match][1];
+  game.selected = match;
+  applySolution(game.pieces[match], game.stage, match);
+  game.hint = points.map(([x, y]) => [x, y]);
+  game.hintsLeft -= 1;
+  return { ok: true, index: match };
 }
 
-export function stars(game) {
-  const par = game.stage.par;
-  const timeOk = game.elapsed <= par.seconds;
-  const timeClose = game.elapsed <= par.seconds * 1.6;
-  if (game.moves <= par.moves + 1 && timeOk) return 3;
-  if (game.moves <= par.moves + 4 && timeClose) return 2;
-  return 1;
+export function restart(game) {
+  checkpoint(game);
+  game.pieces = initialPieces(game.stage);
+  game.selected = -1;
+  game.hover = null;
+  game.hint = null;
+  game.done = false;
+  return true;
 }
 
-export function remainingPieces(game) {
+export function remaining(game) {
   return game.pieces.filter((p) => !p.at).length;
 }
 
-export function solutionCells(piece) {
-  const s = piece.sol;
-  return xform(piece.cells, s.rot, s.flip).map(([x, y]) => [x + s.x, y + s.y]);
+export function trayEntries(game) {
+  const filter = game.tray;
+  const found = game.pieces
+    .map((p, i) => [i, p])
+    .filter(([, p]) => !filter.unused || !p.at);
+  if (filter.sort === 'size') found.sort((a, b) => b[1].cells.length - a[1].cells.length || a[0] - b[0]);
+  return found;
 }
 
-export function solutionBounds(stage) {
-  return bbox(stage.cells);
+export function snap(game, index, x, y) {
+  const piece = game.pieces[index];
+  const rx = Math.round(x);
+  const ry = Math.round(y);
+  const taken = occupancy(game.pieces, index);
+  let best = Math.min(0.83, Math.hypot(rx - x, ry - y) + 0.28);
+  let result = [rx, ry];
+  for (let a = rx - 1; a <= rx + 1; a++) {
+    for (let b = ry - 1; b <= ry + 1; b++) {
+      const distance = Math.hypot(a - x, b - y);
+      if (distance < best && valid(piece.cells, a, b, game.mask, taken)) {
+        result = [a, b];
+        best = distance;
+      }
+    }
+  }
+  return result;
 }

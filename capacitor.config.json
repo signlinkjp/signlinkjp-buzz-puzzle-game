@@ -4,12 +4,12 @@
   "webDir": "www",
   "ios": {
     "contentInset": "never",
-    "backgroundColor": "#FFF3D9",
+    "backgroundColor": "#FFF8EA",
     "scrollEnabled": false,
     "limitsNavigationsToAppBoundDomains": false
   },
   "android": {
-    "backgroundColor": "#FFF3D9"
+    "backgroundColor": "#FFF8EA"
   },
   "server": {
     "iosScheme": "capacitor"

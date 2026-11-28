@@ -1,1334 +1,1500 @@
-/**
- * バズるパズル / Nekomino: Cat Puzzle — app shell, screens and input.
- */
+/** バズるパズル — screens, input and progress. */
 import { CONFIG } from './config.js';
-import { tr, detectLanguage, isLanguage, LANGUAGES, LANGUAGE_NAMES, formatNumber } from './i18n.js';
-import { load, save, clear } from './storage.js';
-import * as IAP from './platform/iap.js';
+import * as Store from './storage.js';
+import { translate, LANGUAGES, LANGUAGE_NAMES, LANGUAGE_TAGS } from './i18n.js';
 import * as Audio from './audio.js';
-import { STAGES, STAGE_BY_ID, KITTEN_STAGES, FUSION_STAGES } from '../data/stages.js';
-import { SPECIES, LOOKS } from '../data/species.js';
-import {
-  speciesById, stageState, canPlay, missingCats, fusionNeeds, recordClear, nextStage,
-  dailyStage, markDaily, clearedCount, collectedCount, isCollected,
-} from './core/progress.js';
+import * as IAP from './platform/iap.js';
 import * as Game from './core/game.js';
-import { drawStage, drawPieceThumb, drawCatThumb, stageLayout, screenToCell } from './render/board.js';
-import { drawPixelCat } from './render/pixelcat.js';
+import { rotate, flip, valid, occupancy, solved, canonicalSolution, normalize } from './core/engine.js';
+import * as Progress from './core/progress.js';
+import { drawSprite, drawBoard, drawTrayPiece, drawPiece, cellInk } from './render/art.js';
 
-const $ = (id) => document.getElementById(id);
+const { STAGES, BREEDS, SPECIES, POSES, CAT_STAGES, PENT_STAGES, breedOf, speciesOf, stageOpen } = Progress;
 
-/** How far above the thumb a dragged piece floats (CSS px). */
-const LIFT_PX = 84;
-/** How far the magnetic snap reaches, in board cells (small high-res cells). */
-const SNAP_CELLS = 1.8;
-const DRAG_START_PX = 7;
-const speciesMap = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
+const $ = (sel) => document.querySelector(sel);
+const app = $('#app');
+const nav = $('#nav');
+const dialog = $('#celebrate');
 
-let state = load();
-let language = isLanguage(state.language) ? state.language : 'ja';
-let screen = 'title';
+let save = Store.load();
+let page = 'home';
+let pageArg = null;
 let game = null;
-let lastFrame = 0;
-let rafId = 0;
-let sheetEl = null;
-let toastTimer = 0;
+let stage = null;
+let observer = null;
+let quizIndex = 0;
+let bookFilter = 'all';
+let trayNote = '';
+let audioStarted = false;
 
-/* --------------------------------------------------------------- helpers */
-function t(key, vars) {
-  return tr(language, key, vars);
-}
-
-function lookOf(speciesId) {
-  const sp = speciesMap[speciesId];
-  return (sp && LOOKS[sp.look]) || LOOKS.calico;
-}
-
-function speciesName(sp) {
-  if (!sp) return '';
-  if (language === 'ja') return sp.ja;
-  const key = 'cat.' + sp.id;
-  const value = tr(language, key);
-  if (value !== key) return value;
-  return sp.en;
-}
-
-function stageName(stage) {
-  return speciesName(speciesMap[stage.species]) || (language === 'ja' ? stage.name_ja : stage.name_en);
-}
-
-function rarityLabel(n) {
-  return t('rarity.' + Math.max(1, Math.min(5, n || 1)));
-}
-
-function formatTime(seconds) {
-  const s = Math.max(0, Math.floor(seconds));
-  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-}
-
-function vibrate(pattern) {
-  if (!state.vibration) return;
-  try {
-    navigator.vibrate && navigator.vibrate(pattern);
-  } catch {
-    /* ignore */
+const lang = () => save.settings.lang;
+const t = (key) => translate(lang(), key);
+const L = (ja, en) => (lang() === 0 ? ja : en);
+const breedName = (b) => (!b ? '' : lang() === 0 ? b.nameJa : b.nameEn);
+const speciesName = (sp) => (!sp ? '' : lang() === 0 ? sp.ja : sp.en);
+const poseName = (pose) => t(Progress.poseName(pose));
+const TRAITS = {
+  stripes: ['縞模様', 'Stripes'], spots: ['斑点', 'Spots'], patches: ['まだら', 'Patches'],
+  solid: ['単色', 'Solid'], point: ['ポイント', 'Points'], fluffy: ['長毛', 'Fluffy'],
+  curly: ['縮れ毛', 'Curly'], hairless: ['無毛', 'Hairless'], mane: ['たてがみ', 'Mane'],
+  wild: ['野生', 'Wild'],
+};
+function flagBadge(breed) {
+  const chars = [...(breed.flag || '')];
+  if (chars.length === 2 && chars.every((c) => c.codePointAt(0) >= 0x1f1e6 && c.codePointAt(0) <= 0x1f1ff)) {
+    return String.fromCharCode(...chars.map((c) => c.codePointAt(0) - 127397));
   }
+  return '';
+}
+const traitLabel = (trait) => (TRAITS[trait] ? (lang() === 0 ? TRAITS[trait][0] : TRAITS[trait][1]) : trait);
+
+/* ------------------------------------------------------------- helpers */
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else if (key === 'html') node.innerHTML = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (value !== null && value !== undefined) node.setAttribute(key, value);
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child.nodeType ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+function button(label, onClick, parent, cls = '') {
+  const node = el('button', { type: 'button', class: cls }, label);
+  node.addEventListener('click', onClick);
+  parent?.append(node);
+  return node;
+}
+
+let toastTimer = null;
+function toast(message) {
+  const node = $('#toast');
+  node.textContent = message;
+  node.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    node.hidden = true;
+  }, 2200);
 }
 
 function persist() {
-  save(state);
+  if (!Store.save(save)) toast(t('saveFailed'));
 }
 
-function toast(text, ms = 1900) {
-  const box = $('toast');
-  if (!box) return;
-  box.textContent = text;
-  box.hidden = false;
-  box.style.animation = 'none';
-  void box.offsetWidth;
-  box.style.animation = '';
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { box.hidden = true; }, ms);
+function settingsStyle() {
+  document.documentElement.lang = LANGUAGE_TAGS[lang()] || 'ja';
+  document.documentElement.style.fontSize = [16, 18, 21][save.settings.size] + 'px';
+  document.body.classList.toggle('reduced', Boolean(save.settings.motion));
+  Audio.setBgm(save.settings.bgm);
+  Audio.setSfx(save.settings.sfx);
+  $('#top-settings').setAttribute('aria-label', t('settingsTitle'));
+  $('#brand-name').textContent = t('appTitle');
+  $('#top-pro').textContent = save.pro ? 'PRO ✓' : 'PRO';
 }
 
-function dpr() {
-  return Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+function startAudio() {
+  if (audioStarted) return;
+  audioStarted = true;
+  Audio.unlock();
 }
 
-function hashInt(text) {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
+/* ---------------------------------------------------------------- nav */
+const NAV = [
+  ['play', '◆', 'playTitle'],
+  ['book', '▤', 'catBook'],
+  ['collection', '★', 'collection'],
+  ['park', '❀', 'catPark'],
+];
+
+function renderNav() {
+  nav.replaceChildren();
+  for (const [id, icon, key] of NAV) {
+    const item = el('button', { type: 'button' }, el('span', { 'aria-hidden': 'true' }, icon), t(key));
+    item.addEventListener('click', () => {
+      Audio.ui();
+      show(id);
+    });
+    if (page === id || (page === 'play-cat' && id === 'play') || (page === 'book-cat' && id === 'book') || (page === 'game' && id === 'play')) {
+      item.setAttribute('aria-current', 'page');
+    }
+    nav.append(item);
   }
-  return h >>> 0;
 }
 
-/* ------------------------------------------------------------- i18n/size */
-function applyTextSize() {
-  document.documentElement.dataset.size = state.textSize || 'standard';
-}
-
-function applyI18n() {
-  document.documentElement.lang = language;
-  document.title = t('appTitle') + ' - Nekomino: Cat Puzzle';
-  document.querySelectorAll('[data-i18n]').forEach((node) => {
-    node.textContent = t(node.dataset.i18n);
-  });
-  const langBtn = $('btn-title-lang');
-  if (langBtn) langBtn.textContent = LANGUAGE_NAMES[LANGUAGES.indexOf(language)] || language;
-  const versionEl = $('settings-version');
-  if (versionEl) versionEl.textContent = 'v' + CONFIG.version;
-  const sv = $('set-version-text');
-  if (sv) sv.textContent = CONFIG.version + ' (' + CONFIG.build + ')';
-  const modeEl = $('set-mode');
-  if (modeEl) {
-    const m = IAP.mode();
-    modeEl.textContent = m === 'store' ? 'App Store' : m === 'preview' ? 'Web' : 'iOS';
-  }
-  updateStats();
-}
-
-/* --------------------------------------------------------------- screens */
-function show(name) {
-  screen = name;
-  document.querySelectorAll('.screen').forEach((node) => {
-    node.hidden = node.id !== 'screen-' + name;
-  });
-  if (name === 'home') renderHome();
-  if (name === 'catalog') renderCatalog();
-  if (name === 'settings') renderSettings();
-  if (name === 'rules') renderRules();
-  if (name === 'pro') renderPro();
-  if (name !== 'game') stopLoop();
-}
-
-function goHome() {
-  closeSheet();
-  show('home');
-}
-
-/* ---------------------------------------------------------------- opening */
-function drawTitleArt() {
-  const tuxedo = LOOKS.tuxedo;
-  drawCatThumb($('title-cat'), tuxedo, false, dpr(), 'hachiware');
-  const proCat = $('pro-cat');
-  if (proCat) drawCatThumb(proCat, LOOKS.lion, true, dpr(), 'lion');
-}
-
-function startOpening() {
-  const node = $('opening');
-  node.classList.remove('gone');
-  const hide = () => {
-    node.classList.add('gone');
-    clearTimeout(openingTimer);
+/* -------------------------------------------------------------- router */
+function show(next, arg = null) {
+  closeGame();
+  page = next;
+  pageArg = arg;
+  document.body.classList.toggle('playing', next === 'game');
+  app.replaceChildren();
+  renderNav();
+  settingsStyle();
+  window.scrollTo(0, 0);
+  const screens = {
+    home: renderHome,
+    play: renderPlay,
+    'play-cat': renderPlayCat,
+    game: renderGame,
+    book: renderBook,
+    'book-cat': renderBookCat,
+    collection: renderCollection,
+    park: renderPark,
+    pent: renderPent,
+    daily: renderDaily,
+    quiz: renderQuiz,
+    settings: renderSettings,
+    pro: renderPro,
+    rules: renderRules,
+    privacy: renderPrivacy,
   };
-  $('opening-skip').onclick = () => { Audio.ui(); hide(); };
-  openingTimer = setTimeout(hide, 3000);
-}
-let openingTimer = 0;
-
-/* ------------------------------------------------------------------ home */
-function stageChip(stage) {
-  const status = stageState(stage, state);
-  const progress = (state.progress || {})[stage.id];
-  const chip = document.createElement('button');
-  chip.className = 'stage-chip';
-  chip.type = 'button';
-  chip.dataset.stage = stage.id;
-  const label = stage.kind === 'fusion' ? ['🦁', '🐆', '🐆', '🐯', '🦁', '❄️'][stage.index - 1] || '★' : stage.index;
-  let inner = `<span class="no">${label}</span>`;
-  if (status === 'done') {
-    chip.classList.add('done');
-    inner += `<span class="stars">${'★'.repeat(progress.stars || 1)}</span>`;
-  } else if (status === 'pro') {
-    chip.classList.add('pro');
-    inner += '<span class="badge">PRO</span>';
-  } else if (status === 'needs') {
-    chip.classList.add('needs');
-    inner += `<span class="mini">${missingCats(stage, state).length}</span>`;
-  } else if (status === 'locked') {
-    chip.classList.add('locked');
-    inner += '<span class="lock-ico">🔒</span>';
-  } else if (stage.kind === 'fusion') {
-    chip.classList.add('pro');
-  }
-  chip.innerHTML = inner;
-  chip.addEventListener('click', () => onStageChip(stage, status));
-  return chip;
+  (screens[next] || renderHome)(arg);
 }
 
+function closeGame() {
+  if (observer) observer.disconnect();
+  observer = null;
+  game?.drag?.ghost?.remove();
+  game = null;
+  stage = null;
+}
+
+function header(title, back = 'home', backLabel = null) {
+  const row = el('div', { class: 'header-row' });
+  const backBtn = el('button', { type: 'button', class: 'back' }, backLabel || t('back'));
+  backBtn.addEventListener('click', () => {
+    Audio.ui();
+    show(back);
+  });
+  row.append(backBtn, el('h1', {}, title));
+  app.append(row);
+  return row;
+}
+
+/* ---------------------------------------------------------------- home */
 function renderHome() {
-  const heroStage = nextStage(state);
-  const heroSpecies = speciesMap[heroStage.species];
-  drawCatThumb($('hero-cat'), lookOf(heroStage.species), heroStage.kind === 'fusion', dpr(), heroStage.id);
-  $('hero-name').textContent = stageName(heroStage);
-  $('hero-chapter').textContent = t(heroStage.chapter === 'basic' ? 'chapterBasic' : heroStage.chapter === 'world' ? 'chapterWorld' : 'chapterBig') + ' · ' + t('stageWord') + ' ' + (heroStage.kind === 'kitten' ? heroStage.index : heroStage.index);
-  const progress = (state.progress || {})[heroStage.id];
-  $('hero-bar').firstElementChild.style.width = (progress ? 100 : 0) + '%';
-  $('home-progress').textContent = t('collected') + ' ' + collectedCount(state) + ' / ' + SPECIES.length;
-  $('home-count').textContent = clearedCount(state) + ' / ' + STAGES.length;
-  $('home-pro').textContent = state.pro ? 'PRO' : 'PRO';
-
-  const list = $('chapter-list');
-  list.innerHTML = '';
-  const chapters = [
-    { id: 'basic', icon: '🐱', title: t('chapterBasic'), stages: KITTEN_STAGES.filter((s) => s.chapter === 'basic') },
-    { id: 'world', icon: '🌍', title: t('chapterWorld'), stages: KITTEN_STAGES.filter((s) => s.chapter === 'world') },
-    { id: 'big', icon: '🦁', title: t('chapterBig'), stages: FUSION_STAGES },
-  ];
-  for (const chapter of chapters) {
-    const card = document.createElement('div');
-    card.className = 'chapter-card' + (chapter.id === 'big' ? ' big' : '');
-    const done = chapter.stages.filter((s) => (state.progress || {})[s.id]).length;
-    card.innerHTML = `
-      <div class="chapter-head">
-        <span class="chapter-ico">${chapter.icon}</span>
-        <h4>${chapter.title}</h4>
-        <span class="sub">${done} / ${chapter.stages.length}</span>
-      </div>
-      <div class="stage-grid"></div>`;
-    const grid = card.querySelector('.stage-grid');
-    for (const stage of chapter.stages) grid.appendChild(stageChip(stage));
-    list.appendChild(card);
-  }
-
-  const daily = dailyStage(state);
-  $('daily-dot').hidden = daily.done;
-  const hasProgress = clearedCount(state) > 0;
-  const continueBtn = $('btn-continue');
-  const startBtn = $('btn-start');
-  if (continueBtn) {
-    continueBtn.hidden = !hasProgress;
-    continueBtn.classList.add('primary');
-    continueBtn.classList.remove('soft');
-  }
-  if (startBtn) {
-    startBtn.classList.toggle('primary', !hasProgress);
-    startBtn.classList.toggle('soft', hasProgress);
-  }
-}
-
-function onStageChip(stage, status) {
-  Audio.ui();
-  if (status === 'done' || status === 'open') {
-    startStage(stage);
-    return;
-  }
-  if (status === 'pro') {
-    show('pro');
-    return;
-  }
-  if (status === 'needs') {
-    const names = missingCats(stage, state).map((id) => speciesName(speciesMap[id])).join('・');
-    toast(t('comingSoon') + '? ' + names, 2400);
-    return;
-  }
-  toast(t('locked'));
-}
-
-/* ------------------------------------------------------------------ game */
-function startStage(stage, opts = {}) {
-  const stageForPlay = opts.custom
-    ? { ...stage, id: stage.id + '-custom', pieces: stage.altPieces && stage.altPieces.length ? stage.altPieces : stage.pieces }
-    : stage;
-  const model = Game.createGame(stageForPlay);
-  const big = stageForPlay.kind === 'fusion';
-  const look = lookOf(stageForPlay.species);
-  game = {
-    model,
-    stage: stageForPlay,
-    baseStage: stage,
-    big,
-    look,
-    layout: null,
-    hint: null,
-    hover: null,
-    hand: null,
-    grab: null,
-    drag: null,
-    reveal: 0,
-    revealing: false,
-    sparkles: [],
-    paused: false,
-    finished: false,
-    custom: Boolean(opts.custom),
-    dailyKey: opts.dailyKey || null,
-    shake: 0,
-  };
-  show('game');
-  $('game-chapter').textContent = t(stageForPlay.chapter === 'basic' ? 'chapterBasic' : stageForPlay.chapter === 'world' ? 'chapterWorld' : 'chapterBig');
-  $('game-name').textContent = stageName(stageForPlay) + (opts.custom ? ' · ' + t('customTitle') : '');
-  $('hint-n').textContent = model.hints;
-  buildTray();
-  resizeStage();
-  updateStats();
-  lastFrame = performance.now();
-  startLoop();
-}
-
-function buildTray() {
-  const tray = $('tray');
-  tray.innerHTML = '';
-  if (!game) return;
-  game.model.pieces.forEach((piece) => {
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'piece-card';
-    card.dataset.piece = piece.id;
-    const canvas = document.createElement('canvas');
-    canvas.width = 60 * dpr();
-    canvas.height = 54 * dpr();
-    card.appendChild(canvas);
-    const badge = document.createElement('span');
-    badge.className = 'rot-badge';
-    badge.textContent = '';
-    card.appendChild(badge);
-    drawPieceThumb(canvas, piece, piece.color, dpr());
-    card.addEventListener('pointerdown', (event) => onTrayPointer(event, piece.id, card));
-    tray.appendChild(card);
+  const best = STAGES.find((s) => s.id === 'mike-0');
+  const stats = Progress.collectionStats(save);
+  const book = Progress.bookProgress(save);
+  const hero = el('section', { class: 'hero' });
+  const text = el('div', {});
+  text.append(el('h1', {}, t('welcomeTagline')));
+  text.append(el('p', {}, t('catsAndPoses')));
+  const play = el('button', { type: 'button', class: 'btn primary big' }, t('playHero'));
+  play.addEventListener('click', () => {
+    Audio.ui();
+    startStage(best);
   });
-  refreshTray();
-}
+  text.append(play);
+  const art = el('div', { class: 'hero-art' });
+  const canvas = el('canvas', { 'aria-hidden': 'true' });
+  art.append(canvas);
+  hero.append(text, art);
+  app.append(hero);
+  requestAnimationFrame(() => drawSprite(canvas, best, { padding: 4 }));
 
-function refreshTray() {
-  if (!game) return;
-  let keep = null;
-  for (const card of $('tray').children) {
-    const piece = Game.pieceById(game.model, card.dataset.piece);
-    if (!piece) continue;
-    card.classList.toggle('selected', game.model.selectedId === piece.id);
-    if (game.model.selectedId === piece.id) keep = card;
-    card.classList.toggle('used', Boolean(piece.at));
-    const badge = card.querySelector('.rot-badge');
-    if (badge) badge.textContent = piece.at ? '✓' : piece.flip ? '⇄' : '';
-    const canvas = card.querySelector('canvas');
-    if (canvas) drawPieceThumb(canvas, piece, piece.color, dpr());
+  const mini = el('div', { class: 'mini-progress' });
+  const chip1 = el('div', { class: 'chip' });
+  chip1.append(el('span', {}, `${t('bookProgress')} ${book.found} / ${book.total}`));
+  chip1.append(el('progress', { max: book.total, value: book.found }));
+  const chip2 = el('div', { class: 'chip' });
+  chip2.append(el('span', {}, `${t('stagesCleared')} ${stats.cleared} / ${stats.total}`));
+  chip2.append(el('progress', { max: stats.total, value: stats.cleared }));
+  mini.append(chip1, chip2);
+  app.append(mini);
+
+  const head = el('div', { class: 'section-head' }, el('h2', {}, t('playTitle')), el('span', {}, t('catalogHint')));
+  app.append(head);
+  const tiles = el('div', { class: 'tiles' });
+  const entries = [
+    ['play', '◆', 'playTitle', 'chooseCat', null],
+    ['book', '▤', 'catBook', 'bookSub', null],
+    ['collection', '★', 'collection', 'posesCollected', null],
+    ['park', '❀', 'catPark', 'catParkDesc', null],
+    ['pent', '⬡', 'pentomino', 'pentDesc', null],
+    ['daily', '☀', 'dailyPuzzle', 'dailyDesc', null],
+    ['quiz', '?', 'quiz', 'quizTitle', null],
+    ['settings', '⚙', 'settingsTitle', 'settingsSub', null],
+  ];
+  for (const [id, icon, title, sub, badge] of entries) {
+    const tile = el('button', { type: 'button', class: 'tile' });
+    tile.append(el('span', { class: 'symbol', 'aria-hidden': 'true' }, icon));
+    tile.append(el('strong', {}, t(title)), el('small', {}, t(sub)));
+    if (badge) tile.append(el('span', { class: 'badge' }, badge));
+    tile.addEventListener('click', () => {
+      Audio.ui();
+      show(id);
+    });
+    tiles.append(tile);
   }
-  if (keep) keep.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  const hint = $('hint-n');
-  if (hint) hint.textContent = game.model.hints;
+  app.append(tiles);
 }
 
-function resizeStage() {
-  const wrap = $('stage-wrap');
-  const canvas = $('stage');
-  const rect = wrap.getBoundingClientRect();
-  const ratio = dpr();
-  canvas.width = Math.max(2, Math.floor(rect.width * ratio));
-  canvas.height = Math.max(2, Math.floor(rect.height * ratio));
+/* ---------------------------------------------------------------- play */
+function breedProgress(species) {
+  const stages = Progress.breedStages(species);
+  const done = stages.filter((s) => save.clears[s.id]).length;
+  return { done, total: stages.length };
 }
 
-function startLoop() {
-  stopLoop();
-  const tick = (now) => {
-    if (screen !== 'game' || !game) return;
-    const dt = Math.min(0.1, (now - lastFrame) / 1000 || 0);
-    lastFrame = now;
-    step(dt, now);
-    rafId = requestAnimationFrame(tick);
-  };
-  rafId = requestAnimationFrame(tick);
-}
+function renderPlay() {
+  header(t('playTitle'), 'home');
+  const intro = el('p', { class: 'muted', style: 'font-size:.86rem;font-weight:700' }, t('chooseCat'));
+  app.append(intro);
 
-function stopLoop() {
-  if (rafId) cancelAnimationFrame(rafId);
-  rafId = 0;
-}
+  const house = BREEDS.filter((b) => !b.big);
+  const bigs = BREEDS.filter((b) => b.big);
 
-function step(dt, now) {
-  const model = game.model;
-  if (model.started && !model.done && !game.paused) {
-    model.elapsed += dt;
+  const grid = el('div', { class: 'grid two' });
+  app.append(grid);
+  const canvases = [];
+  for (const breed of house) {
+    const prog = breedProgress(breed.species);
+    const locked = !breed.free && !save.pro;
+    const card = el('button', { type: 'button', class: `card${locked ? ' locked' : ''}` });
+    const canvas = el('canvas', { 'aria-hidden': 'true' });
+    card.append(canvas);
+    card.append(el('strong', {}, breedName(breed)));
+    card.append(el('small', {}, `${flagBadge(breed)} ${lang() === 0 ? breed.country[0] : breed.country[1]} · ${prog.done}/${prog.total}`));
+    if (locked) card.append(el('span', { class: 'badge' }, 'PRO'));
+    if (prog.done === prog.total && prog.total) card.append(el('span', { class: 'check' }, '✓'));
+    card.addEventListener('click', () => {
+      Audio.ui();
+      if (locked) return show('pro', { from: 'play', species: breed.species });
+      show('play-cat', breed.species);
+    });
+    grid.append(card);
+    canvases.push([canvas, STAGES.find((s) => s.species === breed.species && s.pose === 0), locked]);
   }
-  if (game.revealing) {
-    game.reveal = Math.min(1, game.reveal + dt * 1.5);
-  }
-  for (const s of game.sparkles) {
-    s.life += dt;
-    s.x += s.vx * dt;
-    s.y += s.vy * dt;
-    s.vy += 0.6 * dt;
-  }
-  game.sparkles = game.sparkles.filter((s) => s.life < s.max);
-  if (game.shake > 0) game.shake = Math.max(0, game.shake - dt * 4);
-  updateStats();
-  draw();
-}
 
-let lastStatText = '';
-function updateStats() {
-  if (!game) return;
-  const model = game.model;
-  const moves = String(model.moves);
-  const time = formatTime(model.elapsed);
-  const pieces = String(model.pieces.filter((p) => !p.at).length);
-  if (moves !== $('stat-moves').textContent) $('stat-moves').textContent = moves;
-  if (time !== $('stat-time').textContent) $('stat-time').textContent = time;
-  if (pieces !== $('stat-pieces').textContent) $('stat-pieces').textContent = pieces;
-  const key = moves + time + pieces + model.hints;
-  if (key !== lastStatText) {
-    lastStatText = key;
-    const hint = $('hint-n');
-    if (hint) hint.textContent = model.hints;
-  }
-}
-
-function draw() {
-  const canvas = $('stage');
-  const ctx = canvas.getContext('2d');
-  const ratio = dpr();
-  const W = canvas.width / ratio;
-  const H = canvas.height / ratio;
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  ctx.clearRect(0, 0, W, H);
-  const layout = stageLayout(game.stage, W, H, game.big, ratio);
-  game.layout = layout;
-  if (game.shake > 0) {
-    const s = game.shake * 6;
-    ctx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s);
-  }
-  drawStage(ctx, W, H, game.stage, game.look, {
-    pieces: game.model.pieces,
-    big: game.big,
-    dpr: ratio,
-    reveal: game.reveal,
-    hint: game.hint,
-    hover: game.hover,
-    hand: game.hand,
-    sparkles: game.sparkles,
-  }, performance.now());
-}
-
-function placedPieceAt(cell) {
-  const k = cell.x + ',' + cell.y;
-  return game.model.pieces.find((p) => p.at && p.placedCells && p.placedCells.some(([x, y]) => x + ',' + y === k));
-}
-
-function cellAtEvent(event) {
-  const canvas = $('stage');
-  const rect = canvas.getBoundingClientRect();
-  return screenToCell(game.layout, event.clientX - rect.left, event.clientY - rect.top);
-}
-
-/** Grab a real cell of the piece (nearest its centre) so the finger anchor
- *  never lands on a cell that belongs to another placed piece. */
-function grabCenter(piece) {
-  const shape = Game.shapeOf(piece);
-  const xs = shape.map((c) => c[0]);
-  const ys = shape.map((c) => c[1]);
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  let best = shape[0];
-  let bestD = Infinity;
-  for (const [x, y] of shape) {
-    const d = (x - cx) ** 2 + (y - cy) ** 2;
-    if (d < bestD) { bestD = d; best = [x, y]; }
-  }
-  return { x: best[0], y: best[1] };
-}
-
-/* ---- magnet snap ------------------------------------------------------ */
-/** The closest placement that actually fits, within ~1 cell of where the
- *  finger is pointing. This is what kills the "1mm off" frustration. */
-function bestPlacement(piece, ix, iy) {
-  if (Game.fits(game.model, piece, ix, iy)) return { x: ix, y: iy, dist: 0, magnet: false };
-  let best = null;
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      if (!dx && !dy) continue;
-      const d = Math.hypot(dx, dy);
-      if (d > SNAP_CELLS) continue;
-      const x = ix + dx, y = iy + dy;
-      if (!Game.fits(game.model, piece, x, y)) continue;
-      if (!best || d < best.dist) best = { x, y, dist: d, magnet: true };
+  if (bigs.length) {
+    app.append(el('div', { class: 'section-head' }, el('h2', {}, L('大型ネコ科チャレンジ', 'Big cat challenge')), el('span', {}, 'PRO')));
+    const bigGrid = el('div', { class: 'grid two' });
+    app.append(bigGrid);
+    for (const breed of bigs) {
+      const stageBig = STAGES.find((s) => s.species === breed.species && s.big);
+      if (!stageBig) continue;
+      const locked = !save.pro;
+      const done = Boolean(save.clears[stageBig.id]);
+      const card = el('button', { type: 'button', class: `card${locked ? ' locked' : ''}` });
+      const canvas = el('canvas', { 'aria-hidden': 'true' });
+      card.append(canvas, el('strong', {}, breedName(breed)));
+      card.append(el('small', {}, `${stageBig.w}×${stageBig.h} · ${stageBig.solution.length} ${t('piecesCount')}`));
+      if (locked) card.append(el('span', { class: 'badge' }, 'PRO'));
+      if (done) card.append(el('span', { class: 'check' }, '✓'));
+      card.addEventListener('click', () => {
+        Audio.ui();
+        if (locked) return show('pro', { from: 'big', species: breed.species });
+        startStage(stageBig);
+      });
+      bigGrid.append(card);
+      canvases.push([canvas, stageBig, locked]);
     }
   }
-  return best;
+  requestAnimationFrame(() => {
+    for (const [canvas, st, locked] of canvases) if (st) drawSprite(canvas, st, { locked, padding: 3 });
+  });
 }
 
-function shapeNearBoard(shape, ax, ay) {
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (const [cx, cy] of shape) {
-    x0 = Math.min(x0, cx + ax); x1 = Math.max(x1, cx + ax);
-    y0 = Math.min(y0, cy + ay); y1 = Math.max(y1, cy + ay);
+function renderPlayCat(species) {
+  const breed = breedOf.get(species);
+  if (!breed) return show('play');
+  header(breedName(breed), 'play', t('playTitle'));
+  const info = el('div', { class: 'detail' });
+  const art = el('div', { class: 'art' });
+  const canvas = el('canvas', { 'aria-hidden': 'true' });
+  art.append(canvas);
+  info.append(art);
+  info.append(el('h2', {}, breedName(breed)));
+  info.append(el('p', { class: 'sub' }, `${flagBadge(breed)} ${lang() === 0 ? breed.country[0] : breed.country[1]} · ${lang() === 0 ? breed.size[0] : breed.size[1]}`));
+  info.append(el('p', {}, lang() === 0 ? breed.history[0] : breed.history[1]));
+  app.append(info);
+
+  app.append(el('div', { class: 'section-head' }, el('h2', {}, t('choosePose')), el('span', {}, `${breedProgress(species).done} / 5`)));
+  const list = el('div', { class: 'list' });
+  app.append(list);
+  const cards = [[canvas, STAGES.find((s) => s.species === species && s.pose === 0)]];
+  for (const st of Progress.breedStages(species)) {
+    const cleared = Boolean(save.clears[st.id]);
+    const locked = !breed.free && !save.pro;
+    const btn = el('button', { type: 'button' });
+    const left = el('span', {});
+    left.append(el('strong', {}, poseName(st.pose)));
+    left.append(el('small', {}, ` · ${st.solution.length} ${t('piecesCount')} · ${st.w}×${st.h}`));
+    btn.append(left);
+    btn.append(el('span', { class: 'muted' }, cleared ? `✓ ${t('clearedMark')}` : locked ? 'PRO' : '›'));
+    btn.addEventListener('click', () => {
+      Audio.ui();
+      if (locked) return show('pro', { from: 'pose', species, pose: st.pose });
+      startStage(st);
+    });
+    list.append(btn);
   }
-  const s = game.stage;
-  return x1 >= -0.8 && x0 <= s.w + 0.8 && y1 >= -0.8 && y0 <= s.h + 0.8;
+  requestAnimationFrame(() => {
+    for (const [cv, st] of cards) if (st) drawSprite(cv, st, { padding: 4 });
+  });
 }
 
-function pointerBoard(event, lifted) {
-  const rect = $('stage').getBoundingClientRect();
-  return { x: event.clientX - rect.left, y: event.clientY - rect.top - lifted };
+/* ---------------------------------------------------------------- game */
+function startStage(st) {
+  if (!st) return;
+  if (!stageOpen(st, save)) return show('pro', { from: 'stage', stage: st.id });
+  save.stats.plays += 1;
+  persist();
+  show('game', st);
 }
 
-/** Recompute the hand + landing ghost from the pointer. */
-function updateHoverFromPointer(event, opts = {}) {
-  if (!game || !game.layout) return;
-  const piece = Game.pieceById(game.model, game.model.selectedId);
-  if (!piece) { game.hover = null; game.hand = null; return; }
-  const dragging = Boolean(game.drag && game.drag.moved);
-  const lifted = opts.lifted == null ? (dragging ? LIFT_PX : 0) : opts.lifted;
-  const pt = pointerBoard(event, lifted);
-  const cell = screenToCell(game.layout, pt.x, pt.y);
-  const grab = game.grab || grabCenter(piece);
-  const ix = cell.x - grab.x;
-  const iy = cell.y - grab.y;
-  const shape = Game.shapeOf(piece);
+function renderGame(st) {
+  stage = st || pageArg;
+  if (!stage) return show('play');
+  game = Game.createGame(stage, { hints: CONFIG.hintsPerStage });
+  game.pieces = Game.restorePieces(stage, game.mask, save.boards[stage.id]);
+  game.board = stage.id;
 
-  let hover = null;
-  const found = bestPlacement(piece, ix, iy);
-  if (found) {
-    hover = { cells: shape.map(([cx, cy]) => [cx + found.x, cy + found.y]), ok: true, x: found.x, y: found.y, magnet: found.magnet };
-  } else if (shapeNearBoard(shape, ix, iy)) {
-    hover = { cells: shape.map(([cx, cy]) => [cx + ix, cy + iy]), ok: false, x: ix, y: iy, magnet: false };
+  const wrapper = el('div', { class: 'game' });
+  app.append(wrapper);
+
+  const head = el('div', { class: 'stage-head' });
+  const back = el('button', { type: 'button', class: 'back' }, t('back'));
+  back.addEventListener('click', () => {
+    Audio.ui();
+    show(stage.big ? 'play' : stage.challenge ? 'pent' : 'play-cat', stage.species);
+  });
+  const title = el('h1', {}, stageTitle(stage));
+  const badge = el('span', { class: 'badge' }, `${stage.solution.length} ${t('piecesCount')}`);
+  head.append(back, title, badge);
+  wrapper.append(head);
+
+  const wrap = el('div', { class: 'board-wrap' });
+  const canvas = el('canvas', { id: 'board', tabindex: '0' });
+  canvas.setAttribute('aria-label', t('boardLabel'));
+  const zoom = el('div', { class: 'zoom' });
+  const zoomOut = button('−', () => setZoom(game.zoom / 1.35), zoom);
+  zoomOut.setAttribute('aria-label', t('zoomHint'));
+  const zoomIn = button('+', () => setZoom(game.zoom * 1.35), zoom);
+  const resetView = button('⤢', () => {
+    game.pan = [0, 0];
+    setZoom(1);
+  }, zoom);
+  resetView.setAttribute('aria-label', t('resetView'));
+  wrap.append(canvas, zoom);
+  wrapper.append(wrap);
+
+  const guide = el('p', { class: 'guide', id: 'guide', role: 'status' });
+  guide.textContent = t('guidePlace');
+  wrapper.append(guide);
+
+  const traybar = el('div', { class: 'traybar' });
+  const preview = el('canvas', { width: 104, height: 78, 'aria-hidden': 'true' });
+  const left = el('strong', {});
+  const expand = el('button', { type: 'button', class: 'secondary' }, t('expandTray'));
+  traybar.append(preview, left, expand);
+  wrapper.append(traybar);
+
+  const filters = el('details', { class: 'filters' });
+  filters.append(el('summary', {}, t('unusedOnly')));
+  const filterRow = el('div', {});
+  const unusedLabel = el('label', {});
+  const unused = el('input', { type: 'checkbox' });
+  unused.checked = game.tray.unused;
+  unused.addEventListener('change', () => {
+    game.tray.unused = unused.checked;
+    renderTray();
+  });
+  unusedLabel.append(unused, t('unusedOnly'));
+  const sortLabel = el('label', {}, t('sortBySize'));
+  const sort = el('select', {});
+  sort.append(el('option', { value: 'original' }, L('初期順', 'Original')));
+  sort.append(el('option', { value: 'size' }, t('sortBySize')));
+  sort.selectedIndex = game.tray.sort === 'size' ? 1 : 0;
+  sort.addEventListener('change', () => {
+    game.tray.sort = sort.value;
+    renderTray();
+  });
+  sortLabel.append(sort);
+  filterRow.append(unusedLabel, sortLabel);
+  filters.append(filterRow);
+  wrapper.append(filters);
+
+  const tray = el('div', { class: 'tray', id: 'tray' });
+  tray.setAttribute('aria-label', t('trayLabel'));
+  wrapper.append(tray);
+  expand.addEventListener('click', () => {
+    game.tray.expanded = !game.tray.expanded;
+    tray.classList.toggle('expanded', game.tray.expanded);
+    expand.textContent = game.tray.expanded ? t('collapseTray') : t('expandTray');
+    expand.setAttribute('aria-expanded', String(game.tray.expanded));
+  });
+  expand.setAttribute('aria-expanded', 'false');
+  expand.setAttribute('aria-controls', 'tray');
+
+  const controls = el('div', { class: 'controls' });
+  const actions = [
+    ['rotate', '⟳', t('rotateLeft'), () => transform('rotate')],
+    ['flip-x', '⇆', t('flipLR'), () => transform('flip', false)],
+    ['flip-y', '⇅', t('flipUD'), () => transform('flip', true)],
+    ['undo', '↶', t('undo'), undo],
+    ['remove', '⊖', t('removePiece'), remove],
+    ['hint', '✦', t('hint'), hint],
+    ['restart', '⟲', t('restart'), restart],
+  ];
+  for (const [id, icon, label, fn] of actions) {
+    const control = el('button', { type: 'button', id });
+    control.append(el('strong', { 'aria-hidden': 'true' }, icon), label);
+    control.addEventListener('click', () => {
+      Audio.ui();
+      fn();
+    });
+    controls.append(control);
   }
+  wrapper.append(controls);
+  wrapper.append(el('p', { class: 'muted', style: 'font-size:.76rem;font-weight:700;margin:6px 2px' }, t('zoomHint')));
 
-  let hand = null;
-  if (dragging) {
-    // floating above the thumb so the finger never hides the piece
-    hand = { cells: shape, x: ix, y: iy, color: piece.color, held: false };
-  } else if (game.drag && game.drag.kind === 'board' && game.drag.from) {
-    // just picked up a placed piece: it floats where it was, waiting for a tap
-    hand = { cells: shape, x: game.drag.from.x, y: game.drag.from.y, color: piece.color, held: true };
-    hover = null;
+  bindBoard(canvas);
+  observer = new ResizeObserver(() => drawBoard(canvas, game));
+  observer.observe(canvas);
+  renderTray();
+  drawBoard(canvas, game);
+  status();
+  window.__game = game;
+}
+
+function stageTitle(st) {
+  if (st.challenge && /×/.test(st.challenge)) return st.challenge;
+  const breed = breedOf.get(st.species);
+  const name = breedName(breed) || st.species;
+  return `${name} · ${poseName(st.pose)}`;
+}
+
+function status(message = '') {
+  if (!game) return;
+  const placed = game.pieces.filter((p) => p.at).length;
+  const guide = $('#guide');
+  if (guide) {
+    guide.textContent = `${placed}/${game.pieces.length} · ${message || t('guidePlace')}`;
   }
-  game.hover = hover;
-  game.hand = hand;
+  const selected = game.selected >= 0 ? game.pieces[game.selected] : null;
+  for (const id of ['rotate', 'flip-x', 'flip-y']) {
+    const node = document.getElementById(id);
+    if (node) node.disabled = !selected || Boolean(selected.at);
+  }
+  const removeBtn = document.getElementById('remove');
+  if (removeBtn) removeBtn.disabled = !selected?.at;
+  const undoBtn = document.getElementById('undo');
+  if (undoBtn) undoBtn.disabled = !game.history.length;
+  const hintBtn = document.getElementById('hint');
+  if (hintBtn) hintBtn.disabled = game.hintsLeft <= 0;
 }
 
-function afterPlace() {
-  Audio.snap();
-  vibrate(8);
-  game.hover = null;
-  game.hand = null;
-  game.hint = null;
-  game.grab = null;
-  refreshTray();
-  updateStats();
-  if (game.model.done) finishStage();
+function selectPiece(index) {
+  Game.select(game, index);
+  for (const tile of $('#tray').children) {
+    tile.setAttribute('aria-pressed', String(index === Number(tile.dataset.piece)));
+  }
+  previewPiece();
+  refresh();
 }
 
-/** Tap (not drag) on the board: place the held piece at the nearest fitting spot. */
-function tryPlaceAtCell(cell) {
-  const piece = Game.pieceById(game.model, game.model.selectedId);
+function refresh(message = '') {
+  if (!game) return;
+  renderTray();
+  drawBoard($('#board'), game);
+  status(message);
+}
+
+function renderTray() {
+  if (!game) return;
+  const tray = $('#tray');
+  if (!tray) return;
+  const scroll = tray.scrollLeft;
+  tray.replaceChildren();
+  for (const [i, piece] of Game.trayEntries(game)) {
+    const tile = el('button', {
+      type: 'button',
+      class: `piece${piece.at ? ' used' : ''}`,
+      'aria-pressed': String(i === game.selected),
+      'aria-label': `${t('piecesCount')} ${i + 1}${piece.at ? ', ' + t('puzzleDone') : ''} ${piece.label}`,
+    });
+    tile.dataset.piece = i;
+    const canvas = el('canvas', { 'aria-hidden': 'true' });
+    tile.append(canvas, el('small', {}, piece.at ? '✓' : piece.label));
+    drawTrayPiece(canvas, stage, piece);
+    tile.addEventListener('pointerdown', (event) => {
+      if (!game || !event.isPrimary || event.button !== 0) return;
+      selectPiece(i);
+      try { tile.setPointerCapture(event.pointerId); } catch { /* synthetic pointer */ }
+      game.drag = { id: event.pointerId, index: i, start: [event.clientX, event.clientY], fromTray: true };
+    });
+    tile.addEventListener('pointermove', dragMove);
+    tile.addEventListener('pointerup', dragEnd);
+    tile.addEventListener('pointercancel', cancelDrag);
+    tray.append(tile);
+  }
+  tray.scrollLeft = scroll;
+  previewPiece();
+}
+
+function previewPiece() {
+  const preview = $('.traybar canvas');
+  const label = $('.traybar strong');
+  if (!preview || !label || !game) return;
+  label.textContent = `${t('remainingPieces')} ${Game.remaining(game)}`;
+  const ctx = preview.getContext('2d');
+  ctx.clearRect(0, 0, preview.width, preview.height);
+  const piece = game.pieces[game.selected];
   if (!piece) {
-    toast(t('tapTray'));
-    return false;
-  }
-  const grab = grabCenter(piece);
-  const found = bestPlacement(piece, cell.x - grab.x, cell.y - grab.y);
-  if (!found) {
-    Audio.error();
-    game.shake = 1;
-    vibrate(4);
-    return false;
-  }
-  if (!Game.place(game.model, piece.id, found.x, found.y)) {
-    Audio.error();
-    game.shake = 1;
-    return false;
-  }
-  afterPlace();
-  return true;
-}
-
-function onStagePointerDown(event) {
-  if (!game || game.paused || game.finished) return;
-  if (event.button != null && event.button > 0) return;
-  Audio.unlock();
-  const cell = cellAtEvent(event);
-  const selected = Game.pieceById(game.model, game.model.selectedId);
-  if (selected && !selected.at) {
-    // a held piece takes priority: tap where it should go
-    tryPlaceAtCell(cell);
+    drawTrayPiece(preview, stage, game.pieces[0]);
     return;
   }
-  const placed = placedPieceAt(cell);
-  if (placed) {
-    const from = { x: placed.at.x, y: placed.at.y, rot: placed.rot, flip: placed.flip };
-    let grab = { x: cell.x - from.x, y: cell.y - from.y };
-    const shape = Game.shapeOf(placed);
-    if (!shape.some(([sx, sy]) => sx === grab.x && sy === grab.y)) grab = grabCenter(placed);
-    Game.lift(game.model, placed.id);
-    game.model.selectedId = placed.id;
-    game.grab = grab;
-    game.drag = { kind: 'board', pieceId: placed.id, pointerId: event.pointerId, sx: event.clientX, sy: event.clientY, moved: false, from };
-    Audio.pop();
-    refreshTray();
-    updateStats();
-    updateHoverFromPointer(event);
-    $('stage').setPointerCapture?.(event.pointerId);
-    return;
-  }
-  toast(t('tapTray'));
+  drawTrayPiece(preview, stage, piece);
 }
 
-function onTrayPointer(event, pieceId) {
-  if (!game || game.paused || game.finished) return;
-  event.preventDefault();
-  Audio.unlock();
-  const piece = Game.pieceById(game.model, pieceId);
-  if (!piece || piece.at) return;
-  const wasSelected = game.model.selectedId === pieceId;
-  game.model.selectedId = pieceId;
-  game.grab = grabCenter(piece);
-  game.drag = { kind: 'tray', pieceId, pointerId: event.pointerId, sx: event.clientX, sy: event.clientY, moved: false, wasSelected };
+function transform(kind, vertical) {
+  if (!game) return;
+  if (!Game.transform(game, kind, vertical)) return;
+  Audio.snap();
+  saveBoard();
+  refresh();
+  const tile = $('#tray')?.querySelector(`[data-piece="${game.selected}"]`);
+  tile?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function undo() {
+  if (!game) return;
+  if (!Game.undo(game)) return;
+  Audio.pop();
+  saveBoard();
+  refresh();
+}
+
+function remove() {
+  if (!game) return;
+  if (!Game.removeSelected(game)) return;
+  Audio.pop();
+  saveBoard();
+  refresh();
+}
+
+function hint() {
+  if (!game) return;
+  const result = Game.hint(game);
+  if (!result.ok) {
+    toast(result.reason === 'empty' ? t('noHintLeft') : t('hintOccupied'));
+    return;
+  }
+  Audio.meow(1.1);
+  saveBoard();
+  refresh(t('placeHint'));
+  $('#tray')?.querySelector(`[data-piece="${result.index}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function restart() {
+  if (!game) return;
+  if (!window.confirm(t('restartAsk'))) return;
+  Game.restart(game);
+  saveBoard();
+  refresh();
+}
+
+function saveBoard() {
+  if (!game) return;
+  Game.persistBoard(game, save);
+  persist();
+}
+
+function setZoom(value, anchor) {
+  if (!game) return;
+  const geom = game.geom;
+  const next = Math.max(1, Math.min(4.5, value));
+  const factor = next / game.zoom;
+  if (anchor && geom) {
+    const origin = [geom.width / 2, geom.height / 2 + 9];
+    game.pan = game.pan.map((p, i) => (p + origin[i] - anchor[i]) * factor + anchor[i] - origin[i]);
+  }
+  game.zoom = next;
+  limitPan();
+  drawBoard($('#board'), game);
+}
+
+function limitPan() {
+  if (!game?.geom) return;
+  const { width, height } = game.geom;
+  game.pan = game.zoom === 1 ? [0, 0] : game.pan.map((p, i) => {
+    const max = (i ? height : width) * game.zoom * 0.55;
+    return Math.min(max, Math.max(-max, p));
+  });
+}
+
+function local(clientX, clientY) {
+  const rect = $('#board').getBoundingClientRect();
+  return [clientX - rect.x, clientY - rect.y];
+}
+
+function coord(clientX, clientY) {
+  const [x, y] = local(clientX, clientY);
+  const { x0, y0, cell } = game.geom;
+  return [Math.floor((x - x0) / cell), Math.floor((y - y0) / cell)];
+}
+
+function dragMove(event) {
+  const drag = game?.drag;
+  if (!drag || event.pointerId !== drag.id || !game.geom) return;
+  if (!drag.active && Math.hypot(event.clientX - drag.start[0], event.clientY - drag.start[1]) < 6) return;
+  drag.active = true;
+  const piece = game.pieces[drag.index];
+  const { x0, y0, cell } = game.geom;
+  const w = Math.max(...piece.cells.map((c) => c[0])) + 1;
+  const h = Math.max(...piece.cells.map((c) => c[1])) + 1;
+  const ox = drag.fromTray ? (w * cell) / 2 : (drag.grab?.[0] + 0.5) * cell;
+  const oy = drag.fromTray ? h * cell + (event.pointerType === 'touch' ? 24 : 12) : (drag.grab?.[1] + 0.5) * cell + (event.pointerType === 'touch' ? 26 : 0);
+  const [x, y] = local(event.clientX, event.clientY);
+  if (drag.fromTray) {
+    const ghost = drag.ghost || document.createElement('canvas');
+    if (!drag.ghost) {
+      ghost.className = 'drag-ghost';
+      ghost.setAttribute('aria-hidden', 'true');
+      document.body.append(ghost);
+      drag.ghost = ghost;
+    }
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    ghost.width = Math.ceil(w * cell * dpr);
+    ghost.height = Math.ceil(h * cell * dpr);
+    ghost.style.width = `${w * cell}px`;
+    ghost.style.height = `${h * cell}px`;
+    const ctx = ghost.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w * cell, h * cell);
+    drawPiece(ctx, stage, { ...piece, ink: piece.ink }, 0, 0, cell);
+    ghost.style.left = `${event.clientX - ox}px`;
+    ghost.style.top = `${event.clientY - oy}px`;
+    ghost.hidden = x >= 0 && y >= 0 && x <= game.geom.width && y <= game.geom.height + 14;
+  }
+  game.hover = Game.snap(game, drag.index, (x - ox - x0) / cell, (y - oy - y0) / cell);
+  drawBoard($('#board'), game);
+}
+
+function cancelDrag() {
+  if (!game) return;
+  game.drag?.ghost?.remove();
+  game.drag = null;
   game.hover = null;
-  game.hand = null;
-  refreshTray();
-  Audio.ui();
+  drawBoard($('#board'), game);
 }
 
-function onDocumentPointerMove(event) {
-  if (!game || game.paused || game.finished) return;
-  if (!game.drag) {
-    // desktop hover preview while a piece is held
-    if (game.model.selectedId && event.pointerType === 'mouse') updateHoverFromPointer(event, { lifted: 0 });
+function dragEnd(event) {
+  const drag = game?.drag;
+  if (!drag || event.pointerId !== drag.id) return;
+  if (drag.active) dragMove(event);
+  const target = game.hover;
+  const placed = drag.active && target;
+  cancelDrag();
+  if (!placed) return;
+  const [x, y] = local(event.clientX, event.clientY);
+  const { width, height, cell } = game.geom;
+  if (x >= 0 && x <= width && y >= 0 && y <= height + cell * 5 + 14) {
+    attemptPlace(drag.index, target);
+  }
+}
+
+function attemptPlace(index, target) {
+  const result = Game.place(game, index, target, save);
+  if (!result.ok) {
+    Audio.error();
+    toast(t('cannotPlace'));
+    const wrap = $('.board-wrap');
+    wrap?.classList.add('invalid-drop');
+    setTimeout(() => wrap?.classList.remove('invalid-drop'), 520);
+    if (save.settings.vibration && navigator.vibrate) navigator.vibrate(18);
     return;
   }
-  const drag = game.drag;
-  if (!drag.moved) {
-    const dist = Math.hypot(event.clientX - drag.sx, event.clientY - drag.sy);
-    if (dist < DRAG_START_PX) return;
-    drag.moved = true;
+  if (result.complete) {
+    finishStage(result.first);
+    return;
   }
-  updateHoverFromPointer(event);
+  Audio.snap();
+  saveBoard();
+  refresh();
 }
 
-function onDocumentPointerUp(event) {
-  if (!game || !game.drag) return;
-  const drag = game.drag;
-  const piece = Game.pieceById(game.model, drag.pieceId);
+function pinchInfo() {
+  const [[ax, ay], [bx, by]] = [...game.pointers.values()];
+  return { center: [(ax + bx) / 2, (ay + by) / 2], distance: Math.max(1, Math.hypot(ax - bx, ay - by)) };
+}
 
-  if (!drag.moved) {
-    // a tap, not a drag
-    if (drag.kind === 'tray' && piece && !piece.at) {
-      if (drag.wasSelected) {
-        Game.rotate(game.model, 1);
-        game.grab = grabCenter(piece);
-        Audio.pop();
-        vibrate(6);
-      } else {
-        Audio.ui();
-      }
-    } else if (drag.kind === 'board' && piece) {
-      // the piece stays in hand, ready to be tapped into a new spot
-      game.drag = null;
-      updateStats();
-      refreshTray();
+function bindBoard(canvas) {
+  canvas.onpointerdown = (event) => {
+    if (event.button !== 0) return;
+    try { canvas.setPointerCapture(event.pointerId); } catch { /* synthetic pointer */ }
+    game.pointers ||= new Map();
+    game.pointers.set(event.pointerId, local(event.clientX, event.clientY));
+    if (game.pointers.size === 2) {
+      cancelDrag();
+      game.panDrag = null;
+      game.pinch = pinchInfo();
       return;
     }
-    game.drag = null;
-    game.hand = null;
-    game.hover = null;
-    game.grab = null;
-    refreshTray();
-    updateStats();
-    return;
-  }
-
-  // a real drag: drop it on the snapped landing zone
-  updateHoverFromPointer(event, { lifted: LIFT_PX });
-  const hover = game.hover;
-  game.drag = null;
-  if (piece && !piece.at && hover && hover.ok && Game.place(game.model, piece.id, hover.x, hover.y)) {
-    afterPlace();
-    return;
-  }
-  // failed drop: a board piece goes home, a tray piece stays in hand
-  if (drag.kind === 'board' && drag.from && piece) {
-    piece.rot = drag.from.rot;
-    piece.flip = drag.from.flip;
-    Game.place(game.model, piece.id, drag.from.x, drag.from.y);
-    game.hand = null;
-    game.hover = null;
-    game.grab = null;
-  } else {
-    const shape = piece ? Game.shapeOf(piece) : [];
-    game.hand = piece ? { cells: shape, x: hover ? hover.x : 0, y: hover ? hover.y : 0, color: piece.color, held: true } : null;
-    game.hover = null;
-  }
-  Audio.error();
-  game.shake = 1;
-  vibrate(4);
-  refreshTray();
-  updateStats();
-}
-
-/* --------------------------------------------------------------- finish */
-function finishStage() {
-  if (game.finished) return;
-  game.finished = true;
-  game.paused = true;
-  const model = game.model;
-  const stageForRecord = game.baseStage;
-  const wasCollected = isCollected(state, stageForRecord.species);
-  const stars = Game.stars(model);
-  let record = { betterMoves: false, betterTime: false };
-  if (!game.custom) {
-    record = recordClear(state, stageForRecord, { moves: model.moves, time: model.elapsed, stars });
-    if (game.dailyKey) markDaily(state, game.dailyKey);
-    state.stats = state.stats || { plays: 0, clears: 0 };
-    state.stats.plays += 1;
-    persist();
-  }
-  Audio.fanfare();
-  vibrate([18, 40, 18]);
-  game.revealing = true;
-  spawnSparkles();
-  const newly = !wasCollected && isCollected(state, stageForRecord.species);
-  setTimeout(() => showWin(stars, record, newly), 950);
-}
-
-function spawnSparkles() {
-  const colors = ['#FFD75E', '#FF9DBC', '#8FD9FF', '#B9A7FF', '#FFFFFF'];
-  const box = game.stage;
-  for (let i = 0; i < 42; i++) {
-    game.sparkles.push({
-      x: Math.random() * box.w,
-      y: Math.random() * box.h * 0.7,
-      vx: (Math.random() - 0.5) * 1.6,
-      vy: -Math.random() * 1.6,
-      life: 0,
-      max: 1.2 + Math.random() * 1.2,
-      r: 0.25 + Math.random() * 0.35,
-      rot: Math.random() * 6,
-      color: colors[i % colors.length],
-    });
-  }
-}
-
-function showWin(stars, record, newly) {
-  const stage = game.baseStage;
-  const sp = speciesMap[stage.species];
-  const backdrop = document.createElement('div');
-  backdrop.className = 'sheet-backdrop';
-  backdrop.innerHTML = `
-    <div class="sheet win-sheet">
-      <div class="sheet-grip"></div>
-      <canvas class="win-art" id="win-art"></canvas>
-      <div class="win-title">${t('complete')}</div>
-      <div class="win-name">${stageName(stage)}</div>
-      <div class="win-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
-      <div class="win-stats">
-        <div>${t('moves')}<b>${game.model.moves}</b></div>
-        <div>${t('time')}<b>${formatTime(game.model.elapsed)}</b></div>
-        <div>${t('rarity')}<b>${sp ? '★'.repeat(sp.rarity) : ''}</b></div>
-      </div>
-      ${record.betterMoves || record.betterTime ? `<div class="win-record">${t('newRecord')}</div>` : ''}
-      ${newly ? `<div class="win-register">🐾 ${t('registered')}</div>` : ''}
-      <div class="actions">
-        <button class="btn soft" id="win-home">${t('home')}</button>
-        <button class="btn primary" id="win-next">${t('next')}</button>
-      </div>
-    </div>`;
-  $('modal-root').appendChild(backdrop);
-  const canvas = backdrop.querySelector('#win-art');
-  const ratio = dpr();
-  canvas.width = 560;
-  canvas.height = 440;
-  const ctx = canvas.getContext('2d');
-  const box = stage.cells;
-  const xs = box.map((c) => c[0]);
-  const ys = box.map((c) => c[1]);
-  const x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs), y1 = Math.max(...ys);
-  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-  const fit = Math.min((560 - 40) / (bw + 0.7), (440 - 40) / (bh + 0.7));
-  const cell = Math.max(4, Math.floor(fit / 4) * 4);
-  ctx.clearRect(0, 0, 560, 440);
-  ctx.save();
-  ctx.translate((560 - bw * cell) / 2 - x0 * cell, (440 - bh * cell) / 2 - y0 * cell);
-  ctx.scale(cell, cell);
-  drawPixelCat(ctx, { cells: stage.cells, deco: stage.deco, look: lookOf(stage.species), big: stage.kind === 'fusion', seed: stage.id, progress: 1 });
-  ctx.restore();
-  backdrop.querySelector('#win-home').onclick = () => { closeSheet(); goHome(); };
-  backdrop.querySelector('#win-next').onclick = () => {
-    closeSheet();
-    const idx = STAGES.findIndex((s) => s.id === stage.id);
-    const next = STAGES.slice(idx + 1).find((s) => canPlay(s, state)) || STAGES[idx + 1];
-    if (next && canPlay(next, state)) startStage(next);
-    else goHome();
+    if (game.pointers.size !== 1) return;
+    const [x, y] = coord(event.clientX, event.clientY);
+    const index = Game.pieceAt(game, x, y);
+    if (index >= 0) {
+      selectPiece(index);
+      const at = game.pieces[index].at;
+      game.drag = {
+        id: event.pointerId,
+        index,
+        start: [event.clientX, event.clientY],
+        grab: [x - at[0], y - at[1]],
+      };
+    } else {
+      game.panDrag = { start: local(event.clientX, event.clientY), pan: [...game.pan] };
+    }
   };
-  backdrop.addEventListener('pointerdown', (event) => {
-    if (event.target === backdrop) { closeSheet(); goHome(); }
-  });
-  sheetEl = backdrop;
+  canvas.onpointermove = (event) => {
+    if (!game?.pointers?.has(event.pointerId)) return;
+    game.pointers.set(event.pointerId, local(event.clientX, event.clientY));
+    if (game.pointers.size === 2 && game.pinch) {
+      const next = pinchInfo();
+      const previous = game.pinch;
+      game.pinch = next;
+      setZoom(game.zoom * (next.distance / previous.distance), previous.center);
+      game.pan = game.pan.map((p, i) => p + next.center[i] - previous.center[i]);
+      limitPan();
+      drawBoard(canvas, game);
+    } else if (game.drag) {
+      dragMove(event);
+    } else if (game.panDrag) {
+      const delta = local(event.clientX, event.clientY).map((p, i) => p - game.panDrag.start[i]);
+      if (Math.hypot(...delta) > 5) game.panDrag.moved = true;
+      if (game.zoom > 1 && game.panDrag.moved) {
+        game.pan = game.panDrag.pan.map((p, i) => p + delta[i]);
+        limitPan();
+        drawBoard(canvas, game);
+      }
+    }
+  };
+  canvas.onpointerup = (event) => {
+    game?.pointers?.delete(event.pointerId);
+    if (game?.pinch) {
+      if (!game.pointers.size) game.pinch = null;
+      return;
+    }
+    if (game?.drag) {
+      dragEnd(event);
+      return;
+    }
+    if (game?.panDrag && !game.panDrag.moved && game.selected >= 0) {
+      const [x, y] = coord(event.clientX, event.clientY);
+      attemptPlace(game.selected, Game.snap(game, game.selected, x, y));
+    }
+    if (game) game.panDrag = null;
+  };
+  canvas.onpointercancel = (event) => {
+    game?.pointers?.delete(event.pointerId);
+    if (game && !game.pointers.size) game.pinch = null;
+    if (game) game.panDrag = null;
+    cancelDrag();
+  };
+  canvas.onkeydown = (event) => {
+    const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (!game || game.selected < 0 || (!moves[event.key] && event.key !== 'Enter')) return;
+    event.preventDefault();
+    const pos = game.hover || game.pieces[game.selected].at || [0, 0];
+    if (event.key === 'Enter') {
+      attemptPlace(game.selected, pos);
+      return;
+    }
+    game.hover = pos.map((p, i) => p + moves[event.key][i]);
+    drawBoard(canvas, game);
+  };
 }
 
-/* ----------------------------------------------------------------- pause */
-function showPause() {
-  if (!game) return;
-  game.paused = true;
-  openSheet(`
-    <div class="sheet">
-      <div class="sheet-grip"></div>
-      <h3>${t('pause')}</h3>
-      <div class="actions">
-        <button class="btn soft" id="pause-home">${t('home')}</button>
-        <button class="btn primary" id="pause-resume">${t('resume')}</button>
-      </div>
-    </div>`, (root) => {
-    root.querySelector('#pause-resume').onclick = () => { game.paused = false; closeSheet(); };
-    root.querySelector('#pause-home').onclick = () => { closeSheet(); goHome(); };
-  });
-}
-
-/* ------------------------------------------------------------------ sheet */
-function openSheet(html, setup) {
-  closeSheet();
-  const backdrop = document.createElement('div');
-  backdrop.className = 'sheet-backdrop';
-  backdrop.innerHTML = html;
-  $('modal-root').appendChild(backdrop);
-  sheetEl = backdrop;
-  backdrop.addEventListener('pointerdown', (event) => {
-    if (event.target === backdrop) closeSheet();
-  });
-  if (setup) setup(backdrop);
-  return backdrop;
-}
-
-function closeSheet() {
-  if (sheetEl) {
-    sheetEl.remove();
-    sheetEl = null;
+function finishStage(isNew = false) {
+  save.stats.clears += 1;
+  persist();
+  const board = $('.board-wrap');
+  board?.classList.add('glow');
+  Audio.fanfare();
+  if (save.settings.vibration && navigator.vibrate) navigator.vibrate([30, 40, 50]);
+  const current = game;
+  current.completing = 0.001;
+  const reduce = save.settings.motion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const skip = el('button', { type: 'button', class: 'skip' }, t('skipAnimation'));
+  skip.addEventListener('click', () => end());
+  board?.append(skip);
+  const started = performance.now();
+  let frame = 0;
+  function end() {
+    if (!current.completing) return;
+    cancelAnimationFrame(frame);
+    current.completing = 0;
+    skip.remove();
+    drawBoard($('#board'), current);
+    celebrate(isNew);
   }
-  const extra = $('modal-root').querySelectorAll('.sheet-backdrop');
-  extra.forEach((n) => n.remove());
+  function animate(now) {
+    if (game !== current) return;
+    const progress = (now - started) / 700;
+    if (progress >= 1) {
+      end();
+      return;
+    }
+    current.completing = Math.max(0.001, progress);
+    drawBoard($('#board'), current);
+    frame = requestAnimationFrame(animate);
+  }
+  if (reduce) {
+    current.completing = 0;
+    end();
+  } else {
+    frame = requestAnimationFrame(animate);
+  }
 }
 
-/* ------------------------------------------------------------- catalogue */
-let catalogFilter = 'all';
+function celebrate(isNew = false) {
+  $('#toast').hidden = true;
+  dialog.replaceChildren();
+  dialog.className = stage.challenge ? '' : 'first-find';
+  const breed = breedOf.get(stage.species);
+  const sp = speciesOf.get(stage.species);
+  const title = stage.challenge && /×/.test(stage.challenge)
+    ? t('puzzleComplete')
+    : isNew
+      ? t('newCatFound')
+      : t('puzzleComplete');
+  dialog.append(el('h2', {}, title));
+  if (!(/×/.test(stage.challenge || ''))) {
+    const canvas = el('canvas', { 'aria-hidden': 'true' });
+    dialog.append(canvas);
+    requestAnimationFrame(() => drawSprite(canvas, stage, { padding: 4 }));
+    const extra = sp && sp[lang() === 0 ? 'ja' : 'en'] !== breedName(breed) ? ` · ${sp[lang() === 0 ? 'ja' : 'en']}` : '';
+    const info = el('p', {}, `${breedName(breed)} · ${poseName(stage.pose)}${extra}`);
+    dialog.append(info);
+  } else {
+    const count = save.solutions[stage.id]?.length || 0;
+    dialog.append(el('p', {}, `${stage.challenge} · ${t('solutionsFound')} ${count}`));
+  }
+  const row = el('div', { class: 'row' });
+  if (!(/×/.test(stage.challenge || ''))) {
+    const book = el('button', { type: 'button', class: 'btn primary' }, t('openBook'));
+    book.addEventListener('click', () => {
+      dialog.close();
+      show('book-cat', stage.species);
+    });
+    row.append(book);
+  }
+  const next = el('button', { type: 'button', class: 'btn soft' }, t('chooseStage'));
+  next.addEventListener('click', () => {
+    dialog.close();
+    show(stage.big ? 'play' : stage.challenge ? 'pent' : 'play-cat', stage.species);
+  });
+  row.append(next);
+  dialog.append(row);
+  dialog.showModal();
+}
 
-function renderCatalog() {
-  const grid = $('catalog-grid');
-  if (!grid) return;
-  const collected = collectedCount(state);
-  $('catalog-completion').textContent = t('completion') + ' ' + Math.round((collected / SPECIES.length) * 100) + '% · ' + collected + ' / ' + SPECIES.length;
-  const filters = $('catalog-filters');
-  const defs = [
-    ['all', t('filterAll')], ['house', t('filterHouse')], ['big', t('filterBig')],
-    ['collected', t('filterCollected')], ['locked', t('filterLocked')],
+/* ---------------------------------------------------------------- book */
+function renderBook() {
+  header(t('catBook'), 'home');
+  const progress = Progress.bookProgress(save);
+  const stat = el('div', { class: 'stat' });
+  stat.append(el('strong', {}, `${t('bookProgress')} ${progress.found} / ${progress.total} · ${progress.percent}%`));
+  stat.append(el('progress', { max: progress.total, value: progress.found }));
+  app.append(stat);
+
+  const row = el('div', { class: 'filters-row' });
+  const filters = [
+    ['all', L('すべて', 'All')],
+    ['house', L('家猫', 'House')],
+    ['big', L('大型ネコ科', 'Big cats')],
+    ['found', L('発見済み', 'Found')],
   ];
-  filters.innerHTML = '';
-  for (const [id, label] of defs) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'filter' + (catalogFilter === id ? ' active' : '');
-    b.textContent = label;
-    b.onclick = () => { catalogFilter = id; Audio.ui(); renderCatalog(); };
-    filters.appendChild(b);
+  for (const [id, label] of filters) {
+    const chip = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(bookFilter === id) }, label);
+    chip.addEventListener('click', () => {
+      bookFilter = id;
+      renderBook();
+    });
+    row.append(chip);
   }
+  app.append(row);
+
+  const found = new Set(Progress.discoveredSpecies(save));
   const list = SPECIES.filter((sp) => {
-    const got = isCollected(state, sp.id);
-    if (catalogFilter === 'house') return sp.family === 'house';
-    if (catalogFilter === 'big') return sp.family === 'big';
-    if (catalogFilter === 'collected') return got;
-    if (catalogFilter === 'locked') return !got;
+    if (bookFilter === 'house') return sp.family === 'house';
+    if (bookFilter === 'big') return sp.family === 'big';
+    if (bookFilter === 'found') return found.has(sp.id);
     return true;
   });
-  grid.innerHTML = '';
+  const grid = el('div', { class: 'book-grid' });
+  app.append(grid);
+  const pending = [];
   for (const sp of list) {
-    const got = isCollected(state, sp.id);
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'cat-card' + (got ? '' : ' locked') + (sp.family === 'big' ? ' big' : '');
-    const canvas = document.createElement('canvas');
-    const size = 96;
-    canvas.width = size * dpr();
-    canvas.height = size * dpr();
-    drawCatThumb(canvas, LOOKS[sp.look] || LOOKS.calico, sp.family === 'big', dpr(), 'sp-' + sp.id, got ? 1 : 0.5);
-    card.appendChild(canvas);
-    const name = document.createElement('span');
-    name.className = 'cc-name';
-    name.textContent = got ? speciesName(sp) : '？？？';
-    card.appendChild(name);
-    const dots = document.createElement('span');
-    dots.className = 'cc-rarity';
-    dots.innerHTML = Array.from({ length: 5 }, (_, i) => `<i class="${i < sp.rarity ? 'on' : ''}"></i>`).join('');
-    card.appendChild(dots);
-    card.onclick = () => { Audio.meow(0.9 + sp.rarity * 0.05); openCatDetail(sp); };
-    grid.appendChild(card);
+    const known = save.pro || found.has(sp.id);
+    const item = el('button', { type: 'button', class: `book-item${known ? '' : ' locked'}` });
+    const canvas = el('canvas', { 'aria-hidden': 'true' });
+    item.append(canvas, el('strong', {}, known ? speciesName(sp) : '？？？'));
+    item.append(el('small', {}, known ? (lang() === 0 ? sp.origin[0] : sp.origin[1]) : `${'★'.repeat(sp.rarity)}`));
+    item.addEventListener('click', () => {
+      Audio.ui();
+      show('book-cat', sp.id);
+    });
+    grid.append(item);
+    pending.push([canvas, sp, !known]);
   }
-}
-
-function openCatDetail(sp) {
-  const got = isCollected(state, sp.id);
-  const stage = STAGES.find((s) => s.species === sp.id);
-  const playable = stage && canPlay(stage, state);
-  openSheet(`
-    <div class="sheet">
-      <div class="sheet-grip"></div>
-      <div class="detail-top">
-        <canvas class="detail-art" id="detail-art"></canvas>
-        <div class="detail-info">
-          <div class="latin">${sp.en}</div>
-          <h3>${got ? speciesName(sp) : '？？？'}</h3>
-          <div class="detail-tags">
-            <span class="tag ${sp.family === 'big' ? 'big' : ''}">${sp.family === 'big' ? t('filterBig') : t('filterHouse')}</span>
-            <span class="tag">${t('trait.' + sp.trait + '.name')}</span>
-          </div>
-          <div class="detail-tags">${Array.from({ length: 5 }, (_, i) => `<span class="tag" style="background:${i < sp.rarity ? '#ffe6b0' : '#f6ecdf'};color:${i < sp.rarity ? '#a06a12' : '#c9b8a8'}">★</span>`).join('')}</div>
-        </div>
-      </div>
-      <div class="detail-rows">
-        <div class="row"><span>${t('habitat')}</span><b>${t('region.' + sp.region)}</b></div>
-        <div class="row"><span>${t('traits')}</span><b>${t('trait.' + sp.trait + '.desc')}</b></div>
-        <div class="row"><span>${t('rarity')}</span><b>${rarityLabel(sp.rarity)}</b></div>
-      </div>
-      <button class="voice-btn" id="detail-voice">🔊 ${t('voice')}</button>
-      ${playable ? `<div class="actions"><button class="btn primary" id="detail-play">${t('playStage')}</button></div>` : ''}
-      ${!playable ? `<p class="fineprint">${stage ? t('comingSoon') : t('filterBig')}</p>` : ''}
-      <button class="btn ghost sheet-close" id="detail-close">${t('close')}</button>
-    </div>`, (root) => {
-    const art = root.querySelector('#detail-art');
-    art.width = 240 * dpr();
-    art.height = 240 * dpr();
-    drawCatThumb(art, LOOKS[sp.look] || LOOKS.calico, sp.family === 'big', dpr(), 'detail-' + sp.id, got ? 1 : 0.55);
-    root.querySelector('#detail-voice').onclick = () => Audio.meow(0.8 + sp.rarity * 0.09);
-    const play = root.querySelector('#detail-play');
-    if (play) play.onclick = () => { closeSheet(); startStage(stage); };
-    root.querySelector('#detail-close').onclick = closeSheet;
+  requestAnimationFrame(() => {
+    for (const [canvas, sp, locked] of pending) {
+      drawSprite(canvas, { image: sp.sprite, imagePalette: sp.spritePalette }, { locked, padding: 4 });
+    }
   });
 }
 
-/* --------------------------------------------------------------- settings */
-function renderSettings() {
-  const sel = $('set-language');
-  sel.innerHTML = LANGUAGES.map((code, i) => `<option value="${code}" ${code === language ? 'selected' : ''}>${LANGUAGE_NAMES[i]}</option>`).join('');
-  sel.onchange = () => {
-    language = sel.value;
-    state.language = language;
-    persist();
-    applyI18n();
-    renderSettings();
-    renderHome();
-  };
-  const seg = $('set-text');
-  seg.innerHTML = '';
-  for (const size of ['standard', 'large', 'xlarge']) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = state.textSize === size ? 'active' : '';
-    b.textContent = t(size);
-    b.onclick = () => {
-      state.textSize = size;
-      persist();
-      applyTextSize();
-      renderSettings();
-      Audio.ui();
-    };
-    seg.appendChild(b);
+function renderBookCat(species) {
+  const sp = speciesOf.get(species);
+  if (!sp) return show('book');
+  header(speciesName(sp), 'book', t('catBook'));
+  const known = save.pro || Progress.discoveredSpecies(save).includes(sp.id) || Progress.discoveredLooks(save).has(sp.look);
+  const sheet = el('section', { class: 'detail' });
+  const art = el('div', { class: 'art' });
+  const canvas = el('canvas', { 'aria-hidden': 'true' });
+  art.append(canvas);
+  sheet.append(art);
+  sheet.append(el('h2', {}, known ? speciesName(sp) : '？？？'));
+  sheet.append(el('p', { class: 'sub' }, `${sp.family === 'big' ? L('大型ネコ科', 'Big cat') : L('家猫', 'House cat')} · ${'★'.repeat(sp.rarity)}`));
+  requestAnimationFrame(() => drawSprite(canvas, { image: sp.sprite, imagePalette: sp.spritePalette }, { locked: !known, padding: 4 }));
+  if (known) {
+    const rows = [
+      [t('origin'), lang() === 0 ? sp.origin[0] : sp.origin[1]],
+      [t('traits'), traitLabel(sp.trait)],
+      [t('fact'), lang() === 0 ? sp.fact[0] : sp.fact[1]],
+      [t('source'), L('猫種標準・各種資料', 'Breed standards and reference works')],
+    ];
+    const rowsWrap = el('div', { class: 'rows' });
+    for (const [label, value] of rows) {
+      const row = el('div', { class: 'row' });
+      row.append(el('b', {}, label), el('span', {}, value));
+      rowsWrap.append(row);
+    }
+    sheet.append(rowsWrap);
+    const breed = breedOf.get(sp.id);
+    if (breed) {
+      const poses = Progress.breedStages(sp.id).filter((s) => save.clears[s.id]).map((s) => poseName(s.pose));
+      const row = el('div', { class: 'row' });
+      row.append(el('b', {}, t('posesOwned')), el('span', {}, poses.length ? poses.join(L('、', ', ')) : t('notYet')));
+      sheet.append(row);
+      const go = el('button', { type: 'button', class: 'btn coral', style: 'width:100%;margin-top:12px' }, t('playThisCat'));
+      go.addEventListener('click', () => {
+        Audio.ui();
+        if (!breed.free && !save.pro) return show('pro', { from: 'book', species: sp.id });
+        show('play-cat', sp.id);
+      });
+      sheet.append(go);
+    }
+  } else {
+    sheet.append(el('p', {}, t('proUnlockNote')));
+    const go = el('button', { type: 'button', class: 'btn primary', style: 'width:100%;margin-top:10px' }, t('seePro'));
+    go.addEventListener('click', () => show('pro', { from: 'book', species: sp.id }));
+    sheet.append(go);
   }
-  $('set-bgm').checked = Boolean(state.bgm);
-  $('set-sfx').checked = Boolean(state.sfx);
-  $('set-vibration').checked = Boolean(state.vibration);
-  $('set-bgm').onchange = (e) => { state.bgm = e.target.checked; persist(); Audio.setBgm(state.bgm); };
-  $('set-sfx').onchange = (e) => { state.sfx = e.target.checked; persist(); Audio.setSfx(state.sfx); if (state.sfx) Audio.pop(); };
-  $('set-vibration').onchange = (e) => { state.vibration = e.target.checked; persist(); vibrate(12); };
-  $('set-mode').textContent = IAP.mode() === 'store' ? 'App Store' : IAP.mode() === 'preview' ? 'Web' : 'iOS';
+  app.append(sheet);
+}
+
+/* ---------------------------------------------------------- collection */
+function renderCollection() {
+  header(t('collectionTitle'), 'home');
+  const stats = Progress.collectionStats(save);
+  const box = el('div', {});
+  for (const [label, value, total] of [
+    [t('catsCollected'), stats.cats, stats.catsTotal],
+    [t('posesCollected'), stats.poses, stats.posesTotal],
+    [t('stagesCleared'), stats.cleared, stats.total],
+  ]) {
+    const stat = el('div', { class: 'stat' });
+    stat.append(el('strong', {}, `${label}　${value} / ${total}`));
+    stat.append(el('progress', { max: total, value }));
+    box.append(stat);
+  }
+  app.append(box);
+
+  app.append(el('div', { class: 'section-head' }, el('h2', {}, t('byPose'))));
+  const sheet = el('div', { class: 'sheet' });
+  for (const row of Progress.poseProgress(save)) {
+    const line = el('div', { class: 'row' });
+    line.append(el('span', {}, row.ja ? t(Progress.poseName(row.pose)) : row.en));
+    line.append(el('span', { class: 'muted' }, `${row.done} / ${row.total}`));
+    sheet.append(line);
+  }
+  app.append(sheet);
+
+  const cleared = BREEDS.filter((b) => breedProgress(b.species).done > 0);
+  app.append(el('div', { class: 'section-head' }, el('h2', {}, t('catsCollected')), el('span', {}, `${cleared.length} / ${BREEDS.length}`)));
+  const grid = el('div', { class: 'grid' });
+  app.append(grid);
+  const pending = [];
+  for (const breed of cleared) {
+    const prog = breedProgress(breed.species);
+    const card = el('button', { type: 'button', class: 'card' });
+    const canvas = el('canvas', { 'aria-hidden': 'true' });
+    card.append(canvas, el('strong', {}, breedName(breed)));
+    card.append(el('small', {}, `${prog.done} / ${prog.total}`));
+    card.addEventListener('click', () => show('book-cat', breed.species));
+    grid.append(card);
+    pending.push([canvas, STAGES.find((s) => s.species === breed.species && s.pose === 0), false]);
+  }
+  if (!cleared.length) {
+    const empty = el('div', { class: 'park-empty' });
+    empty.append(el('p', {}, t('parkEmpty')));
+    const go = el('button', { type: 'button', class: 'btn primary' }, t('playHero'));
+    go.addEventListener('click', () => startStage(STAGES.find((s) => s.id === 'mike-0')));
+    empty.append(go);
+    app.append(empty);
+  }
+  requestAnimationFrame(() => {
+    for (const [canvas, st] of pending) if (st) drawSprite(canvas, st, { padding: 3 });
+  });
+}
+
+/* ---------------------------------------------------------------- park */
+function renderPark() {
+  header(t('catPark'), 'home');
+  const cats = Progress.parkCats(save);
+  if (!cats.length) {
+    const empty = el('div', { class: 'park-empty' });
+    empty.append(el('p', {}, t('parkEmpty')));
+    const go = el('button', { type: 'button', class: 'btn primary' }, t('playHero'));
+    go.addEventListener('click', () => startStage(STAGES.find((s) => s.id === 'mike-0')));
+    empty.append(go);
+    app.append(empty);
+    return;
+  }
+  const shown = cats.filter((b) => save.park[b.species] !== false);
+  const lawn = el('div', { class: 'lawn' });
+  app.append(lawn);
+  const interaction = el('div', { class: 'interaction' }, t('tapCatHint'));
+  app.append(interaction);
+  const picks = el('details', { class: 'sheet' });
+  picks.append(el('summary', {}, t('chooseParkCats')));
+  for (const breed of cats) {
+    const label = el('label', {});
+    const box = el('input', { type: 'checkbox' });
+    box.checked = save.park[breed.species] !== false;
+    box.addEventListener('change', () => {
+      save.park[breed.species] = box.checked;
+      persist();
+      renderPark();
+    });
+    label.append(breedName(breed), box);
+    picks.append(label);
+  }
+  app.append(picks);
+
+  const canvasList = [];
+  shown.forEach((breed, order) => {
+    const pose = [3, 0, 2, 1, 4][order % 5];
+    const st = STAGES.find((s) => s.species === breed.species && s.pose === pose);
+    const motion = pose === 3 ? 'walking' : pose === 2 ? 'napping' : '';
+    const btn = el('button', { type: 'button', class: `park-cat ${motion}` });
+    btn.style.setProperty('--delay', `${(order * 0.37) % 2}s`);
+    const canvas = el('canvas', { 'aria-hidden': 'true' });
+    btn.append(canvas, el('span', {}, breedName(breed)));
+    btn.addEventListener('click', () => {
+      const heart = el('span', { class: 'heart' }, '♥');
+      Audio.meow(0.9 + Math.random() * 0.4);
+      btn.classList.remove('walking');
+      btn.classList.add('jumping');
+      setTimeout(() => btn.classList.remove('jumping'), 600);
+      heart.style.left = `${35 + Math.random() * 40}%`;
+      heart.style.top = '12px';
+      btn.append(heart);
+      setTimeout(() => heart.remove(), 1000);
+      interaction.replaceChildren(document.createTextNode(`${breedName(breed)} · ${t('meow')} `));
+      const view = el('button', { type: 'button', class: 'chip' }, t('openBook'));
+      view.addEventListener('click', () => show('book-cat', breed.species));
+      interaction.append(view);
+    });
+    lawn.append(btn);
+    canvasList.push([canvas, st]);
+  });
+  if (!shown.length) {
+    lawn.append(el('p', { class: 'muted' }, t('chooseParkCats')));
+  }
+  requestAnimationFrame(() => {
+    for (const [canvas, st] of canvasList) if (st) drawSprite(canvas, st, { padding: 4 });
+  });
+}
+
+/* ----------------------------------------------------------- pentomino */
+function renderPent() {
+  header(t('pentTitle'), 'home');
+  app.append(el('p', { class: 'muted', style: 'font-size:.86rem;font-weight:700;margin-bottom:4px' }, t('pentDesc')));
+  const list = el('div', { class: 'list' });
+  app.append(list);
+  for (const st of PENT_STAGES) {
+    const locked = st.pro && !save.pro;
+    const count = save.solutions[st.id]?.length || 0;
+    const btn = el('button', { type: 'button' });
+    const left = el('span', {});
+    left.append(el('strong', {}, st.challenge));
+    left.append(el('small', {}, `　${st.pro ? t('pentHard') : t('pentEasy')}${locked ? ' · PRO' : ''}`));
+    btn.append(left);
+    btn.append(el('small', {}, `${t('solutionsFound')} ${count}${st.id === 'pent-10x6' ? ' / 2339' : ''}`));
+    btn.addEventListener('click', () => {
+      Audio.ui();
+      if (locked) return show('pro', { from: 'pent', stage: st.id });
+      startStage(st);
+    });
+    list.append(btn);
+  }
+  const comeback = el('button', { type: 'button', class: 'btn soft', style: 'width:100%;margin-top:12px' }, t('playTitle'));
+  comeback.addEventListener('click', () => show('play'));
+  app.append(comeback);
+}
+
+/* --------------------------------------------------------------- daily */
+function renderDaily() {
+  header(t('dailyPuzzle'), 'home');
+  const daily = Progress.dailyStage(save);
+  const st = daily.stage;
+  const sheet = el('div', { class: 'detail' });
+  const art = el('div', { class: 'art' });
+  const canvas = el('canvas', { 'aria-hidden': 'true' });
+  art.append(canvas);
+  sheet.append(art);
+  const breed = breedOf.get(st.species);
+  sheet.append(el('h2', {}, `${breedName(breed)} · ${poseName(st.pose)}`));
+  sheet.append(el('p', { class: 'sub' }, `${daily.key} · ${st.solution.length} ${t('piecesCount')}`));
+  requestAnimationFrame(() => drawSprite(canvas, st, { padding: 4 }));
+  const go = el('button', { type: 'button', class: 'btn coral', style: 'width:100%;margin-top:8px' }, daily.done ? t('replay') : t('dailyPlay'));
+  go.addEventListener('click', () => startStage(st));
+  sheet.append(go);
+  app.append(sheet);
+}
+
+/* ---------------------------------------------------------------- quiz */
+function renderQuiz() {
+  header(t('quizTitle'), 'home');
+  const q = Progress.quizQuestion(save, quizIndex, lang());
+  const card = el('div', { class: 'quiz-card' });
+  const prompt = el('h2', {}, t(q.question));
+  card.append(prompt);
+  const canvas = el('canvas', { 'aria-hidden': 'true' });
+  card.append(canvas);
+  const sp = q.species;
+  requestAnimationFrame(() => drawSprite(canvas, { image: sp.sprite, imagePalette: sp.spritePalette }, { locked: q.silhouette, padding: 4 }));
+  if (q.variant !== 'quizName' && q.variant !== 'quizSilhouette') card.append(el('p', { class: 'muted' }, speciesName(sp)));
+  const options = el('div', { class: 'quiz-options' });
+  card.append(options);
+  for (const option of q.options) {
+    const btn = el('button', { type: 'button' }, option);
+    btn.addEventListener('click', () => {
+      for (const child of options.children) {
+        child.disabled = true;
+        if (child.textContent === q.correct) child.classList.add('correct');
+        else if (child === btn) child.classList.add('wrong');
+      }
+      save.quiz.answered += 1;
+      if (option === q.correct) {
+        save.quiz.correct += 1;
+        Audio.register(1.2);
+      } else Audio.error();
+      persist();
+      const answer = el('div', { class: 'answer' });
+      answer.append(el('strong', {}, option === q.correct ? t('correctAnswer') : `${t('answerIs')}${q.correct}」`));
+      answer.append(el('span', {}, q.fact));
+      const next = el('button', { type: 'button', class: 'btn soft' }, t('next') || 'Next');
+      next.addEventListener('click', () => {
+        quizIndex += 1;
+        renderQuiz();
+      });
+      answer.append(next);
+      card.append(answer);
+      next.focus();
+    });
+    options.append(btn);
+  }
+  app.append(card);
+  const score = el('p', { class: 'muted', style: 'margin-top:10px;font-size:.8rem;font-weight:700' },
+    `${L('こたえた', 'Answered')} ${save.quiz.answered} · ${L('せいかい', 'correct')} ${save.quiz.correct}`);
+  app.append(score);
+}
+
+/* ------------------------------------------------------------ settings */
+function renderSettings() {
+  header(t('settingsTitle'), 'home');
+  const sheet = el('div', { class: 'sheet' });
+  const langRow = el('label', {}, t('language'));
+  const select = el('select', {});
+  LANGUAGE_NAMES.forEach((name, i) => select.append(el('option', { value: String(i) }, name)));
+  select.value = String(save.settings.lang);
+  select.addEventListener('change', () => {
+    save.settings.lang = Number(select.value);
+    persist();
+    settingsStyle();
+    show('settings');
+  });
+  langRow.append(select);
+  sheet.append(langRow);
+
+  const sizeRow = el('div', { class: 'row' }, t('textSize'));
+  const seg = el('div', { class: 'seg' });
+  [[0, 'standard'], [1, 'large'], [2, 'xlarge']].forEach(([i, key]) => {
+    const btn = el('button', { type: 'button', 'aria-pressed': String(save.settings.size === i) }, t(key));
+    btn.addEventListener('click', () => {
+      save.settings.size = i;
+      persist();
+      settingsStyle();
+      show('settings');
+    });
+    seg.append(btn);
+  });
+  sizeRow.append(seg);
+  sheet.append(sizeRow);
+
+  for (const [key, label] of [['bgm', 'BGM'], ['sfx', t('sfx')], ['vibration', t('vibration')], ['motion', t('reduceMotion')]]) {
+    const row = el('label', {});
+    const box = el('input', { type: 'checkbox' });
+    box.checked = Boolean(save.settings[key]);
+    box.addEventListener('change', () => {
+      save.settings[key] = box.checked;
+      persist();
+      settingsStyle();
+    });
+    row.append(label, box);
+    sheet.append(row);
+  }
+  app.append(sheet);
+
+  const links = el('div', { class: 'sheet' });
+  const items = [
+    ['rules', t('rules')],
+    ['privacy', t('privacy')],
+    ['pro', t('pro')],
+  ];
+  for (const [id, label] of items) {
+    const row = el('button', { type: 'button', class: 'row' }, el('span', {}, label), el('span', {}, '›'));
+    row.style.cssText = 'width:100%;background:none;border-bottom:1px solid #f2e7d5;border-radius:0';
+    row.addEventListener('click', () => show(id));
+    links.append(row);
+  }
+  const restore = el('button', { type: 'button', class: 'row' }, el('span', {}, t('restore')), el('span', {}, '›'));
+  restore.style.cssText = 'width:100%;background:none;border-bottom:1px solid #f2e7d5;border-radius:0';
+  restore.addEventListener('click', async () => {
+    const result = await IAP.restore(lang());
+    if (result.entitled) {
+      save.pro = true;
+      persist();
+      toast(t('proBought'));
+      show('settings');
+    } else toast(t('purchaseFailed') || t('restore'));
+  });
+  links.append(restore);
+  app.append(links);
+
+  const danger = el('div', { class: 'sheet' });
+  const reset = el('button', { type: 'button', class: 'row danger' }, el('span', {}, t('resetProgress')), el('span', {}, '›'));
+  reset.style.cssText = 'width:100%;background:none;border-radius:0';
+  reset.addEventListener('click', () => {
+    if (!window.confirm(t('confirmReset'))) return;
+    save = JSON.parse(JSON.stringify(Store.DEFAULTS));
+    Store.clear();
+    persist();
+    settingsStyle();
+    toast(t('resetDone'));
+    show('home');
+  });
+  danger.append(reset);
+  app.append(danger);
+
+  renderTransfer(app);
+  app.append(el('p', { class: 'fineprint' }, `${t('version') || 'Version'} ${CONFIG.version} (${CONFIG.build}) · ${CONFIG.bundleId}`));
+}
+
+function renderTransfer(parent) {
+  const panel = el('details', { class: 'sheet' });
+  panel.append(el('summary', {}, t('transferTitle')));
+  const area = el('textarea', { rows: '4', 'aria-label': t('transferTitle') });
+  area.style.cssText = 'width:100%;margin:10px 0;font:inherit;border-radius:10px;border:1px solid var(--line);padding:8px';
+  panel.append(area);
+  panel.append(button(t('exportData'), () => {
+    area.value = JSON.stringify(save);
+    area.select();
+  }, panel, 'btn soft'));
+  panel.append(button(t('importData'), () => {
+    try {
+      const data = JSON.parse(area.value);
+      if (!data || typeof data !== 'object') throw new Error('bad');
+      save = { ...save, ...data, settings: { ...save.settings, ...(data.settings || {}) } };
+      persist();
+      settingsStyle();
+      toast(t('imported'));
+      show('settings');
+    } catch {
+      toast(t('importFailed'));
+    }
+  }, panel, 'btn soft'));
+  parent.append(panel);
+}
+
+/* ----------------------------------------------------------------- pro */
+function renderPro(arg) {
+  header(t('pro'), arg?.from || 'home');
+  const card = el('div', { class: 'pro-card' });
+  card.append(el('div', { class: 'pro-crown' }, '👑'));
+  card.append(el('h2', {}, t('proTitle')));
+  card.append(el('p', {}, t('proTaglineCats')));
+  const canvas = el('canvas', { 'aria-hidden': 'true' });
+  card.append(canvas);
+  const list = el('ul', { class: 'benefits' });
+  for (const key of Progress.proBenefits()) list.append(el('li', {}, t(key)));
+  card.append(list);
+  if (save.pro) {
+    card.append(el('p', { style: 'font-weight:900' }, t('proBought')));
+  } else {
+    const price = IAP.priceFor(LANGUAGES[lang()]);
+    const buy = el('button', { type: 'button', class: 'btn primary big' }, `${t('buy') || 'Buy'}${lang() === 0 ? '' : ' · ' + price}`);
+    buy.addEventListener('click', async () => {
+      Audio.ui();
+      const result = await IAP.purchase();
+      if (result.status === 'success') {
+        save.pro = true;
+        persist();
+        Audio.fanfare();
+        toast(t('proBought'));
+        show('pro', arg);
+      } else if (result.status === 'cancelled') toast(t('cancelled') || 'Cancelled');
+      else toast(t('purchaseFailed') || 'Purchase failed');
+    });
+    card.append(buy);
+    const restore = el('button', { type: 'button', class: 'btn ghost' }, t('restorePurchase'));
+    restore.addEventListener('click', async () => {
+      const result = await IAP.restore(lang());
+      if (result.entitled) {
+        save.pro = true;
+        persist();
+        toast(t('proBought'));
+        show('pro', arg);
+      } else toast(t('restorePurchase'));
+    });
+    card.append(restore);
+  }
+  const note = el('p', { class: 'fineprint', style: 'margin-top:10px' }, t('freeTierCats'));
+  card.append(note);
+  app.append(card);
+  requestAnimationFrame(() => drawSprite(canvas, STAGES.find((s) => s.id === 'maine_coon-0') || STAGES[0], { padding: 4 }));
 }
 
 function renderRules() {
-  const body = $('rules-body');
-  const icons = ['🧩', '↺', '📖', '🐾', '💡', '🦁'];
-  body.innerHTML = '';
-  for (let i = 1; i <= 6; i++) {
-    const card = document.createElement('div');
-    card.className = 'rule-card';
-    card.innerHTML = `<span class="rule-ico">${icons[i - 1]}</span><p>${t('rules' + i)}</p>`;
-    body.appendChild(card);
+  header(t('rulesTitle') || t('rules'), 'settings', t('settingsTitle'));
+  const sheet = el('div', { class: 'sheet' });
+  for (const key of ['rule1', 'rule2', 'rule3', 'rule4', 'rule5', 'rule6']) {
+    const row = el('div', { class: 'row' }, el('span', {}, t(key)));
+    row.style.cssText = 'display:block;padding:10px 0;font-weight:700;font-size:.88rem;line-height:1.5';
+    sheet.append(row);
   }
+  app.append(sheet);
 }
 
-/* -------------------------------------------------------------------- PRO */
-async function renderPro() {
-  const list = $('pro-benefits');
-  list.innerHTML = '';
-  for (let i = 1; i <= 5; i++) {
-    const li = document.createElement('li');
-    li.textContent = t('proB' + i);
-    list.appendChild(li);
-  }
-  const price = await IAP.loadPrice(language);
-  const buy = $('pro-buy');
-  if (state.pro) {
-    buy.textContent = t('owned') + ' ✓';
-    buy.disabled = true;
-  } else {
-    buy.textContent = t('buy');
-    buy.disabled = IAP.mode() === 'unavailable';
-  }
-  buy.dataset.price = price;
+function renderPrivacy() {
+  header(t('privacy'), 'settings', t('settingsTitle'));
+  const sheet = el('div', { class: 'detail' });
+  sheet.append(el('p', { style: 'font-size:.9rem;line-height:1.65' }, t('privacyBody')));
+  sheet.append(el('p', { style: 'margin-top:10px;font-weight:800' }, CONFIG.contact));
+  sheet.append(el('p', { class: 'fineprint' }, CONFIG.repo));
+  app.append(sheet);
 }
 
-async function buyPro() {
-  Audio.unlock();
-  Audio.ui();
-  const buy = $('pro-buy');
-  buy.disabled = true;
-  const result = await IAP.purchase();
-  if (result.status === 'success') {
-    state.pro = true;
-    persist();
-    Audio.register();
-    toast(t('thanks'), 2600);
-    renderPro();
-    renderHome();
-  } else if (result.status === 'cancelled') {
-    toast(t('cancelled'));
-    renderPro();
-  } else if (result.status === 'pending') {
-    toast(t('pending'));
-    renderPro();
-  } else {
-    toast(t('purchaseFailed'));
-    renderPro();
-  }
-}
-
-async function restorePro() {
-  const result = await IAP.restore();
-  if (result.entitled) {
-    state.pro = true;
-    persist();
-    toast(t('restored'));
-    renderPro();
-    renderHome();
-  } else {
-    toast(t('purchaseFailed'));
-  }
-}
-
-/* --------------------------------------------------------------- free play */
-function openFreePlay() {
-  const stages = KITTEN_STAGES.filter((s) => (state.progress || {})[s.id] || canPlay(s, state));
-  const list = stages.map((s) => `<button class="row link" data-free="${s.id}"><span>${stageName(s)}</span><span>›</span></button>`).join('');
-  openSheet(`
-    <div class="sheet">
-      <div class="sheet-grip"></div>
-      <h3>${t('freeTitle')}</h3>
-      <p class="sub">${t('freeDesc')}</p>
-      <div style="margin-top:0.6em">${list || `<p class="muted">${t('locked')}</p>`}</div>
-      <button class="btn soft sheet-close" id="free-custom">${t('customTitle')} ${state.pro ? '' : '· PRO'}</button>
-      <button class="btn ghost sheet-close" id="free-close">${t('close')}</button>
-    </div>`, (root) => {
-    root.querySelectorAll('[data-free]').forEach((b) => {
-      b.onclick = () => {
-        const stage = STAGE_BY_ID[b.dataset.free];
-        if (stage && canPlay(stage, state)) { closeSheet(); startStage(stage); }
-      };
-    });
-    root.querySelector('#free-close').onclick = closeSheet;
-    root.querySelector('#free-custom').onclick = () => {
-      if (!state.pro) { closeSheet(); show('pro'); return; }
-      openCustom();
-    };
-  });
-}
-
-function openCustom() {
-  const stages = KITTEN_STAGES.filter((s) => (state.progress || {})[s.id]);
-  const list = stages.length
-    ? stages.map((s) => `<button class="row link" data-custom="${s.id}"><span>${stageName(s)}</span><span>+1 🧩</span></button>`).join('')
-    : `<p class="muted">${t('locked')}</p>`;
-  openSheet(`
-    <div class="sheet">
-      <div class="sheet-grip"></div>
-      <h3>${t('customTitle')}</h3>
-      <p class="sub">${t('customDesc')}</p>
-      <div style="margin-top:0.6em">${list}</div>
-      <button class="btn ghost sheet-close" id="custom-close">${t('close')}</button>
-    </div>`, (root) => {
-    root.querySelectorAll('[data-custom]').forEach((b) => {
-      b.onclick = () => {
-        const stage = STAGE_BY_ID[b.dataset.custom];
-        closeSheet();
-        startStage(stage, { custom: true });
-      };
-    });
-    root.querySelector('#custom-close').onclick = closeSheet;
-  });
-}
-
-/* ------------------------------------------------------------------ daily */
-function playDaily() {
-  const daily = dailyStage(state);
-  if (daily.done) {
-    toast(t('dailyDone'));
-    return;
-  }
-  if (!canPlay(daily.stage, state)) {
-    show('pro');
-    return;
-  }
-  startStage(daily.stage, { dailyKey: daily.key });
-}
-
-/* ------------------------------------------------------------------ boot */
-function bind() {
-  $('opening-skip').addEventListener('click', () => {});
-  $('btn-start').onclick = () => { Audio.unlock(); Audio.ui(); show('home'); };
-  $('btn-continue').onclick = () => {
-    Audio.unlock();
-    Audio.ui();
-    if (state.lastStage && STAGE_BY_ID[state.lastStage] && canPlay(STAGE_BY_ID[state.lastStage], state)) {
-      startStage(STAGE_BY_ID[state.lastStage]);
-    } else {
-      show('home');
-    }
-  };
-  $('btn-title-lang').onclick = () => openLanguageSheet();
-  $('btn-title-settings').onclick = () => { Audio.ui(); show('settings'); };
-  $('home-back').onclick = () => show('title');
-  $('home-pro').onclick = () => { Audio.ui(); show('pro'); };
-  $('home-catalog').onclick = () => { Audio.ui(); show('catalog'); };
-  $('home-free').onclick = () => { Audio.ui(); openFreePlay(); };
-  $('home-daily').onclick = () => { Audio.ui(); playDaily(); };
-  $('home-continue').onclick = () => { Audio.ui(); startStage(nextStage(state)); };
-  document.querySelectorAll('[data-go]').forEach((b) => {
-    b.onclick = () => { Audio.ui(); show(b.dataset.go); };
-  });
-  $('game-back').onclick = () => { Audio.ui(); showPause(); };
-  $('game-pause').onclick = () => { Audio.ui(); showPause(); };
-  $('catalog-back').onclick = () => show('home');
-  $('catalog-pro').onclick = () => show('pro');
-  $('settings-back').onclick = () => show('home');
-  $('rules-back').onclick = () => show('settings');
-  $('pro-back').onclick = () => show('home');
-  $('pro-buy').onclick = buyPro;
-  $('pro-restore').onclick = restorePro;
-  $('set-pro').onclick = () => show('pro');
-  $('set-rules').onclick = () => show('rules');
-  $('set-privacy').onclick = () => openPrivacy();
-  $('set-restore').onclick = restorePro;
-  $('set-reset').onclick = () => openReset();
-  document.querySelectorAll('.tool[data-act]').forEach((btn) => {
-    btn.onclick = () => onTool(btn.dataset.act);
-  });
-  const stage = $('stage');
-  stage.addEventListener('pointerdown', onStagePointerDown);
-  document.addEventListener('pointermove', onDocumentPointerMove);
-  document.addEventListener('pointerup', onDocumentPointerUp);
-  document.addEventListener('pointercancel', onDocumentPointerUp);
-  window.addEventListener('resize', () => {
-    if (screen === 'game') { resizeStage(); lastFrame = performance.now(); }
-  });
+/* ---------------------------------------------------------------- boot */
+function boot() {
+  settingsStyle();
+  renderNav();
+  show('home');
+  const opening = $('#opening');
+  const close = () => opening.classList.add('gone');
+  $('#opening-skip').addEventListener('click', close);
+  setTimeout(close, CONFIG.openingMs);
+  $('#brand').addEventListener('click', () => show('home'));
+  $('#top-settings').addEventListener('click', () => show('settings'));
+  $('#top-pro').addEventListener('click', () => show('pro'));
+  document.addEventListener('pointerdown', startAudio, { once: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) Audio.pauseAll();
-    else if (state.bgm) Audio.resumeAll();
+    else Audio.resumeAll();
   });
-  document.addEventListener('pointerdown', () => Audio.unlock(), { once: true });
-}
-
-function onTool(act) {
-  if (!game || game.paused) return;
-  Audio.unlock();
-  const model = game.model;
-  const selected = Game.pieceById(model, model.selectedId);
-  if ((act === 'rot-l' || act === 'rot-r' || act === 'flip') && !selected) {
-    toast(t('tapTray'));
-    return;
-  }
-  if (act === 'rot-l') { Game.rotate(model, -1); if (selected) game.grab = grabCenter(selected); Audio.pop(); }
-  if (act === 'rot-r') { Game.rotate(model, 1); if (selected) game.grab = grabCenter(selected); Audio.pop(); }
-  if (act === 'flip') { Game.flip(model); if (selected) game.grab = grabCenter(selected); Audio.pop(); }
-  if (act === 'hint') {
-    const hint = Game.hintCells(model);
-    if (hint) {
-      game.hint = { cells: hint.cells, until: performance.now() + 3000 };
-      Audio.pop();
-      if (model.hints === 0) setTimeout(() => toast(t('hintEmpty')), 400);
-    } else {
-      toast(t('hintEmpty'));
-    }
-  }
-  if (act === 'undo') {
-    if (Game.undo(model)) { Audio.pop(); game.hint = null; }
-    else Audio.error();
-  }
-  game.hover = null;
-  refreshTray();
-  updateStats();
-}
-
-function openLanguageSheet() {
-  const items = LANGUAGES.map((code, i) => `<button class="row link" data-lang="${code}"><span>${LANGUAGE_NAMES[i]}</span><span>${code === language ? '✓' : ''}</span></button>`).join('');
-  openSheet(`
-    <div class="sheet">
-      <div class="sheet-grip"></div>
-      <h3>${t('language')}</h3>
-      ${items}
-    </div>`, (root) => {
-    root.querySelectorAll('[data-lang]').forEach((b) => {
-      b.onclick = () => {
-        language = b.dataset.lang;
-        state.language = language;
-        persist();
-        applyI18n();
-        closeSheet();
-        drawTitleArt();
-        renderHome();
-      };
-    });
+  window.addEventListener('error', (event) => {
+    console.error('buzz-puzzle error', event.message);
   });
 }
 
-function openPrivacy() {
-  openSheet(`
-    <div class="sheet">
-      <div class="sheet-grip"></div>
-      <h3>${t('privacyTitle')}</h3>
-      <p class="detail-desc">${t('privacyBody')}</p>
-      <button class="btn ghost sheet-close" id="priv-close">${t('close')}</button>
-    </div>`, (root) => { root.querySelector('#priv-close').onclick = closeSheet; });
-}
-
-function openReset() {
-  openSheet(`
-    <div class="sheet">
-      <div class="sheet-grip"></div>
-      <h3>${t('resetAsk')}</h3>
-      <div class="actions">
-        <button class="btn soft" id="reset-no">${t('no')}</button>
-        <button class="btn primary" id="reset-yes">${t('yes')}</button>
-      </div>
-    </div>`, (root) => {
-    root.querySelector('#reset-no').onclick = closeSheet;
-    root.querySelector('#reset-yes').onclick = () => {
-      clear();
-      state = load();
-      language = isLanguage(state.language) ? state.language : detectLanguage(navigator.languages || [navigator.language]);
-      state.language = language;
-      applyI18n();
-      applyTextSize();
-      closeSheet();
-      show('home');
-    };
-  });
-}
-
-async function boot() {
-  if (!state.language) {
-    language = detectLanguage(navigator.languages || [navigator.language]);
-    state.language = language;
-  }
-  if (state.bgm == null) state.bgm = true;
-  if (state.sfx == null) state.sfx = true;
-  if (state.vibration == null) state.vibration = true;
-  applyI18n();
-  applyTextSize();
-  bind();
-  drawTitleArt();
-  renderHome();
-  startOpening();
-  Audio.setBgm(state.bgm);
-  Audio.setSfx(state.sfx);
-  if (IAP.mode() === 'store') {
-    const answer = await IAP.entitlement();
-    if (answer.entitled && !state.pro) {
-      state.pro = true;
+/* A tiny hook for the Playwright run (?e2e): it uses the same code paths as
+   a tap, so the review screens are produced by the real game. */
+if (new URLSearchParams(location.search).has('e2e')) {
+  window.__e2e = {
+    state: () => ({
+      page,
+      stage: stage?.id || null,
+      placed: game ? game.pieces.filter((p) => p.at).length : 0,
+      total: game ? game.pieces.length : 0,
+      done: Boolean(game?.done),
+      pieces: game ? game.pieces.map((p) => ({ label: p.label, cells: p.cells, at: p.at })) : [],
+      solution: stage ? stage.solution : null,
+      clears: Object.keys(save.clears).length,
+      pro: save.pro,
+    }),
+    solve: () => {
+      if (!game || game.done) return false;
+      let first = false;
+      game.pieces.forEach((piece, index) => {
+        if (piece.at) return;
+        const pts = stage.solution[index][1];
+        const at = [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1]))];
+        Game.applySolution(piece, stage, index);
+        const result = Game.place(game, index, at, save);
+        if (result.first) first = true;
+      });
+      if (game.done) finishStage(first);
+      return game.done;
+    },
+    solveStage: (id) => {
+      const target = STAGES.find((s) => s.id === id);
+      if (!target) return false;
+      startStage(target);
+      return true;
+    },
+    clearStage: (id) => {
+      const target = STAGES.find((s) => s.id === id);
+      if (!target) return false;
+      save.clears[id] = { moves: target.solution.length, time: 60, at: '2026-11-28' };
+      save.boards[id] && delete save.boards[id];
       persist();
-      renderHome();
-    }
-  }
-  // expose a tiny surface for the end-to-end test
-  window.__buzz = {
-    version: 1,
-    state: () => state,
-    stage: () => (game ? game.stage : null),
-    model: () => (game ? game.model : null),
-    layout: () => (game ? game.layout : null),
-    go: (name) => show(name),
-    start: (id, opts) => startStage(STAGE_BY_ID[id], opts || {}),
-    skipOpening: () => $('opening').classList.add('gone'),
-    screen: () => screen,
-    solveOne: () => {
-      if (!game) return null;
-      const piece = game.model.pieces.find((p) => !p.at);
-      if (!piece) return null;
-      game.model.selectedId = piece.id;
-      piece.rot = piece.sol.rot;
-      piece.flip = Boolean(piece.sol.flip);
-      Game.place(game.model, piece.id, piece.sol.x, piece.sol.y);
-      refreshTray();
-      if (game.model.done) finishStage();
-      return { placed: piece.id, remaining: Game.remainingPieces(game.model) };
+      return true;
     },
-    tapCell: (x, y) => {
+    open: (pageName, arg) => { show(pageName, arg); return true; },
+    select: (i) => { selectPiece(i); return true; },
+    target: (i) => {
+      if (!stage) return null;
+      const points = stage.solution[i][1];
+      return [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1]))];
+    },
+    placeSelected: (at) => { attemptPlace(game.selected, at); return true; },
+    placeSome: (count) => {
       if (!game) return false;
-      const layout = game.layout;
-      const cell = { x, y };
-      const selected = Game.pieceById(game.model, game.model.selectedId);
-      if (!selected) return false;
-      return tryPlaceAtCell(cell);
+      let placed = 0;
+      game.pieces.forEach((piece, index) => {
+        if (placed >= count || piece.at) return;
+        const pts = stage.solution[index][1];
+        const at = [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1]))];
+        Game.applySolution(piece, stage, index);
+        if (Game.place(game, index, at, save).ok) placed += 1;
+      });
+      saveBoard();
+      refresh();
+      return placed;
     },
-    pieceScreenRect: (id) => {
-      const card = $('tray').querySelector(`[data-piece="${id}"]`);
-      if (!card) return null;
-      const r = card.getBoundingClientRect();
-      return { x: r.left, y: r.top, w: r.width, h: r.height };
-    },
-    cellScreenRect: (x, y) => {
-      if (!game || !game.layout) return null;
-      const l = game.layout;
-      const r = $('stage').getBoundingClientRect();
-      return { x: r.left + l.originX + x * l.cell, y: r.top + l.originY + y * l.cell, w: l.cell, h: l.cell };
-    },
-    select: (id) => { if (game) { game.model.selectedId = id; refreshTray(); } },
-    fitsAt: (id, x, y) => {
-      if (!game) return false;
-      const piece = Game.pieceById(game.model, id);
-      return piece ? Game.fits(game.model, piece, x, y) : false;
-    },
-    drag: () => (game ? game.drag : null),
-    hover: () => (game ? game.hover : null),
-    hand: () => (game ? game.hand : null),
-    reveal: () => (game ? { reveal: game.reveal, revealing: game.revealing, screen } : null),
-    rotate: (dir) => { if (game) { Game.rotate(game.model, dir); refreshTray(); } },
-    flip: () => { if (game) { Game.flip(game.model); refreshTray(); } },
-    finishSheet: () => document.querySelector('.win-sheet') != null,
   };
 }
 

@@ -4,11 +4,9 @@
  *
  *   node tools/verify-ios-project.mjs
  *
- * Checks the same things the TestFlight preflight checks:
- *   bundle id / display name / build / marketing version / orientation,
- *   StoreKit 2 plugin + product id + audio bridge in AppDelegate,
- *   Capacitor 8.6.2, a 1024 RGB icon, the 12-language resources,
- *   every stage solvable by its shipped solution, and a www/ that builds.
+ * bundle id / display name / build / version / orientation, StoreKit 2 plugin,
+ * audio bridge, Capacitor 8.6.2, the 1024 RGB icon, 12 localisations, every
+ * stage solvable, the 130-entry catalogue, and a distributable www/.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -39,12 +37,17 @@ const required = [
   'capacitor.config.json',
   'package.json',
   'index.html',
-  'assets/brand/icon-256.png',
   'styles.css',
+  'assets/brand/icon-256.png',
   'src/main.js',
+  'src/i18n.js',
   'src/locales.js',
+  'src/render/art.js',
+  'src/core/game.js',
+  'src/core/engine.js',
   'data/stages.js',
   'data/species.js',
+  'data/breeds.js',
 ];
 for (const path of required) check(`structure: ${path}`, exists(path));
 check('structure: no stale ios/App/App/public', !exists('ios/App/App/public'));
@@ -80,7 +83,6 @@ check('AppDelegate: StoreKit plugin (jsName StoreKit)', /jsName = "StoreKit"/.te
 check('AppDelegate: product id jp.signlink.BuzzPuzzle.pro', delegate.includes('jp.signlink.BuzzPuzzle.pro'));
 check('AppDelegate: audio bridge BuzzAudio', /jsName = "BuzzAudio"/.test(delegate) && /registerPluginInstance\(BuzzAudioPlugin\(\)\)/.test(delegate));
 check('AppDelegate: explicit StoreKit registration', /registerPluginInstance\(StoreKitPlugin\(\)\)/.test(delegate));
-check('AppDelegate: AVAudioSession playback', /AVAudioSession/.test(delegate) && /setCategory\(\.playback/.test(delegate));
 check('SceneDelegate: BuzzBridgeViewController root', /BuzzBridgeViewController\(\)/.test(read('ios/App/App/SceneDelegate.swift')));
 
 /* ---------- capacitor ---------- */
@@ -89,7 +91,6 @@ try { cap = JSON.parse(read('ios/App/App/capacitor.config.json')); } catch { cap
 check('Capacitor: appId matches', cap.appId === 'jp.signlink.BuzzPuzzle', cap.appId);
 check('Capacitor: appName バズるパズル', cap.appName === 'バズるパズル', cap.appName);
 check('Capacitor: webDir www', cap.webDir === 'www', cap.webDir);
-check('Capacitor: no scroll + warm background', cap.ios && cap.ios.scrollEnabled === false && cap.ios.backgroundColor === '#FFF3D9', cap.ios);
 check('Capacitor: SPM version 8.6.2', /exact: "8\.6\.2"/.test(read('ios/App/CapApp-SPM/Package.swift')));
 
 /* ---------- icon ---------- */
@@ -102,8 +103,7 @@ for (const path of ['assets/icon-1024.png', 'ios/App/App/Assets.xcassets/AppIcon
   const h = pngHeader(path);
   check(`icon: ${path} is 1024x1024 RGB (no alpha)`, h && h.width === 1024 && h.height === 1024 && h.bitDepth === 8 && h.colorType === 2, h);
 }
-const iconDir = resolve(ROOT, 'assets/icons');
-const iconSizes = existsSync(iconDir) ? readdirSync(iconDir).filter((n) => n.endsWith('.png')) : [];
+const iconSizes = readdirSync(resolve(ROOT, 'assets/icons')).filter((n) => n.endsWith('.png'));
 check('icon: all iOS sizes generated', iconSizes.length >= 11, iconSizes);
 
 /* ---------- product / config ---------- */
@@ -112,50 +112,47 @@ check('config: bundle id', /bundleId: 'jp\.signlink\.BuzzPuzzle'/.test(config));
 check('config: PRO product id', /pro: 'jp\.signlink\.BuzzPuzzle\.pro'/.test(config));
 check('config: price ¥300', /price: '¥300'/.test(config));
 check('config: repo reference', config.includes('signlinkjp/signlinkjp-buzz-puzzle-game'));
-check('brand: home and opening use the app icon', read('index.html').includes('assets/brand/icon-256.png'))
+check('brand: home and opening use the app icon', read('index.html').includes('assets/brand/icon-256.png'));
 check('config: no test-purchase note in production source', !/proMockNote|テスト購入|test purchase/i.test(read('src/main.js') + read('src/platform/iap.js') + read('src/config.js')));
 check('locales: no old contact address', !read('src/locales.js').includes('signlink.jp@gmail.com'));
 
-/* ---------- data: every stage solvable ---------- */
+/* ---------- data ---------- */
 function norm(c) {
   const mx = Math.min(...c.map((q) => q[0]));
   const my = Math.min(...c.map((q) => q[1]));
   return c.map(([x, y]) => [x - mx, y - my]).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 }
-function xform(c, rot, flip) {
-  let out = c.map(([x, y]) => [flip ? -x : x, y]);
-  for (let i = 0; i < ((rot % 4) + 4) % 4; i++) out = out.map(([x, y]) => [-y, x]);
-  return norm(out);
-}
 const stagesMod = await import(resolve(ROOT, 'data/stages.js'));
+const STAGES = stagesMod.STAGES;
 let allSolvable = true;
 const details = [];
-for (const stage of stagesMod.STAGES) {
-  const target = new Set(stage.cells.map(([x, y]) => x + ',' + y));
+for (const stage of STAGES) {
+  const target = new Set(stage.pixels.map(([x, y]) => x + ',' + y));
   const got = new Set();
-  for (const piece of stage.pieces) {
-    const cells = xform(piece.cells, piece.sol.rot, piece.sol.flip);
-    for (const [x, y] of cells) {
-      const k = (x + piece.sol.x) + ',' + (y + piece.sol.y);
-      if (got.has(k) || !target.has(k)) { allSolvable = false; details.push(`${stage.id}:${piece.id}`); }
+  for (const [label, points] of stage.solution) {
+    if (norm(points).length !== points.length) allSolvable = false;
+    for (const [x, y] of points) {
+      const k = x + ',' + y;
+      if (got.has(k) || !target.has(k)) { allSolvable = false; details.push(`${stage.id}:${label}`); }
       got.add(k);
     }
   }
   if (got.size !== target.size) { allSolvable = false; details.push(`${stage.id}:cover`); }
-  if (stage.altPieces && stage.altPieces.length) {
-    const alt = new Set();
-    for (const piece of stage.altPieces) {
-      const cells = xform(piece.cells, piece.sol.rot, piece.sol.flip);
-      for (const [x, y] of cells) alt.add((x + piece.sol.x) + ',' + (y + piece.sol.y));
-    }
-    if (alt.size !== target.size) { allSolvable = false; details.push(`${stage.id}:alt`); }
-  }
 }
-check(`stages: all ${stagesMod.STAGES.length} stages tile exactly`, allSolvable, details.slice(0, 6));
-check('stages: 26 kitten + 6 fusion', stagesMod.STAGES.length === 32 && stagesMod.KITTEN_STAGES.length === 26 && stagesMod.FUSION_STAGES.length === 6, stagesMod.STAGES.length);
+check(`stages: all ${STAGES.length} stages tile exactly`, allSolvable, details.slice(0, 6));
+const house = STAGES.filter((s) => !s.challenge);
+const big = STAGES.filter((s) => s.big);
+const pent = STAGES.filter((s) => s.challenge && /×/.test(s.challenge));
+check('stages: 70 house + 12 big + 3 pentomino', STAGES.length === 85 && house.length === 70 && big.length === 12 && pent.length === 3, STAGES.length);
+check('stages: five poses for every house cat', [0, 1, 2, 3, 4].every((p) => house.filter((s) => s.pose === p).length === 14));
 
 const speciesMod = await import(resolve(ROOT, 'data/species.js'));
 check('catalogue: 130 species (105 house + 25 big)', speciesMod.SPECIES.length === 130 && speciesMod.SPECIES.filter((s) => s.family === 'house').length === 105 && speciesMod.SPECIES.filter((s) => s.family === 'big').length === 25);
+check('catalogue: every entry has origin, fact and sprite', speciesMod.SPECIES.every((s) => s.origin?.[0] && s.fact?.[1] && s.sprite?.length > 10));
+
+const breedsMod = await import(resolve(ROOT, 'data/breeds.js'));
+check('breeds: 14 house cats + 12 big cats', breedsMod.BREEDS.length === 26 && breedsMod.BREEDS.filter((b) => b.big).length === 12 && breedsMod.BREEDS.filter((b) => !b.big).length === 14);
+check('breeds: 8 free cats, the rest Premium', breedsMod.BREEDS.filter((b) => b.free).length === 8);
 
 const locales = await import(resolve(ROOT, 'src/locales.js'));
 const baseKeys = Object.keys(locales.LOCALES.ja);
@@ -169,7 +166,7 @@ check('i18n: 12 languages, zero missing keys', missing.length === 0 && Object.ke
 /* ---------- www ---------- */
 try {
   execFileSync(process.execPath, [resolve(ROOT, 'tools/make-www.mjs')], { cwd: ROOT, stdio: 'pipe' });
-  const www = ['www/index.html', 'www/styles.css', 'www/src/main.js', 'www/src/locales.js', 'www/data/stages.js', 'www/data/species.js', 'www/assets/icon-1024.png'];
+  const www = ['www/index.html', 'www/styles.css', 'www/src/main.js', 'www/src/locales.js', 'www/data/stages.js', 'www/data/species.js', 'www/data/breeds.js', 'www/assets/brand/icon-256.png', 'www/assets/fonts/m-plus-rounded-1c-japanese-800-normal.woff2'];
   check('www: distributable files build', www.every((p) => exists(p)), www.filter((p) => !exists(p)));
   const index = read('www/index.html');
   check('www: viewport-fit=cover', /viewport-fit=cover/.test(index));

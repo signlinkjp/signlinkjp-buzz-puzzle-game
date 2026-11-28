@@ -1,123 +1,189 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, KITTEN_STAGES, FUSION_STAGES } from '../data/stages.js';
+import { STAGES } from '../data/stages.js';
 import * as Game from '../src/core/game.js';
-import { stageState, recordClear, dailyStage, missingCats } from '../src/core/progress.js';
+import { rotate, flip, occupancy, solved, key, normalize } from '../src/core/engine.js';
+import * as Progress from '../src/core/progress.js';
 
-const kitten = KITTEN_STAGES[0];
-const fusion = FUSION_STAGES[0];
+const STAGE = STAGES.find((s) => s.id === 'mike-0');
+const PENT = STAGES.find((s) => s.id === 'pent-10x6');
 
-test('a fresh game has every piece in the tray and nothing placed', () => {
-  const game = Game.createGame(kitten);
-  assert.equal(game.pieces.length, kitten.pieces.length);
+function freshSave() {
+  return {
+    clears: {}, boards: {}, solutions: {}, park: {}, pro: false,
+    settings: { lang: 0, size: 0, motion: false, sound: false, music: false, vibration: false },
+    stats: { plays: 0, clears: 0 },
+    quiz: { answered: 0, correct: 0 },
+  };
+}
+
+function solve(game, save) {
+  game.pieces.forEach((piece, index) => {
+    const points = game.stage.solution[index][1];
+    const at = [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1]))];
+    Game.applySolution(piece, game.stage, index);
+    Game.place(game, index, at, save);
+  });
+}
+
+test('a fresh game starts with every piece in the tray', () => {
+  const game = Game.createGame(STAGE);
+  assert.equal(game.pieces.length, STAGE.solution.length);
   assert.ok(game.pieces.every((p) => p.at === null));
-  assert.equal(game.occupied.size, 0);
+  assert.equal(game.occupied, undefined);
   assert.equal(game.done, false);
-  assert.equal(game.moves, 0);
-  assert.equal(game.hints, 3);
+  assert.equal(game.hintsLeft, 3);
+  assert.equal(game.zoom, 1);
 });
 
-test('placing every piece on its solution completes the stage', () => {
-  const game = Game.createGame(kitten);
+test('pieces carry their own 4x4 artwork in the same order as their cells', () => {
+  const game = Game.createGame(STAGE);
   for (const piece of game.pieces) {
-    piece.rot = piece.sol.rot;
-    piece.flip = Boolean(piece.sol.flip);
-    assert.ok(Game.place(game, piece.id, piece.sol.x, piece.sol.y), piece.id);
+    assert.equal(piece.ink.length, piece.cells.length);
+    for (const ink of piece.ink) assert.equal(typeof ink, 'string');
   }
-  assert.equal(game.occupied.size, kitten.cells.length);
+});
+
+test('rotating and flipping keep the piece artwork aligned', () => {
+  const game = Game.createGame(STAGE);
+  const piece = game.pieces[0];
+  const mapping = () => piece.cells.map(([x, y], i) => `${x},${y}:${piece.ink[i]}`).sort().join('|');
+  const start = mapping();
+  Game.select(game, 0);
+  Game.transform(game, 'rotate');
+  assert.equal(piece.cells.length, piece.ink.length);
+  for (let i = 0; i < 3; i++) Game.transform(game, 'rotate');
+  Game.transform(game, 'flip', false);
+  Game.transform(game, 'flip', false);
+  for (let i = 0; i < 4; i++) Game.transform(game, 'rotate');
+  assert.equal(mapping(), start);
+  for (let i = 0; i < 2; i++) Game.transform(game, 'flip', false);
+  assert.equal(piece.cells.length, piece.ink.length);
+  assert.equal(piece.ink.some((v) => !v), false);
+});
+
+test('solving a stage marks it cleared and records stats', () => {
+  const save = freshSave();
+  const game = Game.createGame(STAGE);
+  solve(game, save);
   assert.equal(game.done, true);
-  assert.equal(Game.remainingPieces(game), 0);
-  assert.equal(game.moves, kitten.pieces.length);
+  assert.ok(save.clears[STAGE.id]);
+  assert.equal(game.pieces.filter((p) => p.at).length, game.pieces.length);
 });
 
-test('a piece cannot be placed outside the silhouette or on top of another', () => {
-  const game = Game.createGame(kitten);
+test('a piece cannot leave the silhouette or overlap another', () => {
+  const save = freshSave();
+  const game = Game.createGame(STAGE);
   const piece = game.pieces[0];
-  assert.equal(Game.place(game, piece.id, -5, -5), false);
-  piece.rot = piece.sol.rot;
-  piece.flip = Boolean(piece.sol.flip);
-  assert.ok(Game.place(game, piece.id, piece.sol.x, piece.sol.y));
+  assert.equal(Game.place(game, 0, [-5, -5], save).ok, false);
+  const points = STAGE.solution[0][1];
+  const at = [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1]))];
+  Game.applySolution(piece, STAGE, 0);
+  assert.equal(Game.place(game, 0, at, save).ok, true);
   const second = game.pieces[1];
-  second.rot = second.sol.rot;
-  second.flip = Boolean(second.sol.flip);
-  assert.equal(Game.place(game, second.id, piece.sol.x, piece.sol.y), false);
+  Game.applySolution(second, STAGE, 1);
+  assert.equal(Game.place(game, 1, at, save).ok, false);
 });
 
-test('undo returns the last piece and its move', () => {
-  const game = Game.createGame(kitten);
-  const piece = game.pieces[0];
-  piece.rot = piece.sol.rot;
-  piece.flip = Boolean(piece.sol.flip);
-  Game.place(game, piece.id, piece.sol.x, piece.sol.y);
-  assert.equal(game.moves, 1);
+test('an alternative tiling of the same board also counts as solved', () => {
+  const mask = new Map([['0,0', ''], ['1,0', ''], ['2,0', ''], ['3,0', '']]);
+  const a = { cells: [[0, 0], [1, 0]], at: [0, 0] };
+  const b = { cells: [[0, 0], [1, 0]], at: [2, 0] };
+  assert.equal(solved([a, b], mask), true);
+  assert.equal(solved([{ ...a, at: [2, 0] }, { ...b, at: [0, 0] }], mask), true);
+  assert.equal(solved([a, { ...b, at: [1, 0] }], mask), false);
+  assert.equal(solved([a, { ...b, at: null }], mask), false);
+});
+
+test('undo and remove restore the tray state', () => {
+  const save = freshSave();
+  const game = Game.createGame(STAGE);
+  const points = STAGE.solution[0][1];
+  const at = [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1]))];
+  Game.applySolution(game.pieces[0], STAGE, 0);
+  Game.place(game, 0, at, save);
+  assert.ok(game.pieces[0].at);
   assert.equal(Game.undo(game), true);
-  assert.equal(game.moves, 0);
   assert.equal(game.pieces[0].at, null);
-  assert.equal(game.occupied.size, 0);
+  Game.select(game, 0);
+  const at2 = [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1]))];
+  Game.applySolution(game.pieces[0], STAGE, 0);
+  Game.place(game, 0, at2, save);
+  assert.equal(Game.removeSelected(game), true);
+  assert.equal(game.pieces[0].at, null);
 });
 
-test('rotate and flip work only on a selected, unplaced piece', () => {
-  const game = Game.createGame(kitten);
-  Game.select(game, game.pieces[0].id);
-  Game.rotate(game, 1);
-  assert.equal(game.pieces[0].rot, 1);
-  Game.flip(game);
-  assert.equal(game.pieces[0].flip, true);
-  const piece = game.pieces[0];
-  piece.rot = piece.sol.rot;
-  piece.flip = Boolean(piece.sol.flip);
-  Game.place(game, piece.id, piece.sol.x, piece.sol.y);
-  Game.select(game, piece.id);
-  assert.equal(Game.rotate(game, 1), false);
-});
-
-test('hints show a real solution and run out after three', () => {
-  const game = Game.createGame(kitten);
-  const target = new Set(kitten.cells.map(([x, y]) => x + ',' + y));
+test('hints point at a real solution spot and run out', () => {
+  const game = Game.createGame(STAGE);
+  const mask = new Set(STAGE.pixels.map(([x, y]) => key(x, y)));
   for (let i = 0; i < 3; i++) {
-    const hint = Game.hintCells(game);
-    assert.ok(hint);
-    for (const [x, y] of hint.cells) assert.ok(target.has(x + ',' + y));
+    const result = Game.hint(game);
+    assert.equal(result.ok, true);
+    for (const [x, y] of game.hint) assert.ok(mask.has(key(x, y)));
   }
-  assert.equal(game.hints, 0);
-  assert.equal(Game.hintCells(game), null);
+  assert.equal(Game.hint(game).ok, false);
+  assert.equal(game.hintsLeft, 0);
 });
 
-test('stars reward few moves and a quick solve', () => {
-  const game = Game.createGame(kitten);
-  game.moves = kitten.pieces.length;
-  game.elapsed = 20;
-  assert.equal(Game.stars(game), 3);
-  game.moves = kitten.pieces.length + 3;
-  game.elapsed = kitten.par.seconds * 1.5;
-  assert.equal(Game.stars(game), 2);
-  game.moves = kitten.pieces.length + 20;
-  assert.equal(Game.stars(game), 1);
+test('a restored board comes back in the same orientation', () => {
+  const save = freshSave();
+  const game = Game.createGame(STAGE);
+  const points = STAGE.solution[0][1];
+  const at = [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1]))];
+  Game.applySolution(game.pieces[0], STAGE, 0);
+  Game.place(game, 0, at, save);
+  Game.persistBoard(game, save);
+  const restored = Game.restorePieces(STAGE, Game.buildMask(STAGE), save.boards[STAGE.id]);
+  assert.deepEqual(restored[0].at, at);
+  assert.equal(JSON.stringify(normalize(restored[0].cells)), JSON.stringify(normalize(game.pieces[0].cells)));
+  assert.equal(restored[0].ink.length, restored[0].cells.length);
 });
 
-test('unlock flow: first cat open, fusion needs its three cats', () => {
-  const state = { progress: {}, collected: [], pro: false };
-  assert.equal(stageState(kitten, state), 'open');
-  assert.equal(stageState(KITTEN_STAGES[1], state), 'locked');
-  assert.equal(stageState(fusion, state), 'needs');
-  assert.deepEqual(missingCats(fusion, state), ['mike', 'chatora', 'kuro']);
-  recordClear(state, kitten, { moves: 4, time: 30, stars: 3 });
-  assert.ok(state.collected.includes('mike'));
-  assert.equal(stageState(KITTEN_STAGES[1], state), 'open');
+test('pentomino: one valid solution is recorded once, mirrors count as one', () => {
+  const save = freshSave();
+  const game = Game.createGame(PENT);
+  solve(game, save);
+  assert.equal(game.done, true);
+  assert.equal(save.solutions[PENT.id].length, 1);
+  const again = Game.createGame(PENT);
+  solve(again, save);
+  assert.equal(save.solutions[PENT.id].length, 1);
 });
 
-test('Premium opens the world chapter but never invents a cat', () => {
-  const state = { progress: {}, collected: [], pro: true };
-  assert.equal(stageState(KITTEN_STAGES[10], state), 'locked'); // still needs the previous cat
-  assert.equal(stageState(fusion, state), 'needs');
+test('progress gate: 8 free cats, Premium for the rest', () => {
+  const save = freshSave();
+  const freeStage = STAGES.find((s) => s.id === 'mike-0');
+  const proStage = STAGES.find((s) => s.id === 'sabi-0');
+  assert.equal(Progress.stageOpen(freeStage, save), true);
+  assert.equal(Progress.stageOpen(proStage, save), false);
+  assert.equal(Progress.stageOpen(proStage, { ...save, pro: true }), true);
+  assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'tiger-big'), save), false);
 });
 
-test('daily challenge is stable within a day and avoids locked stages', () => {
-  const state = { progress: {}, collected: [], pro: false };
+test('clearing a coat discovers every species with that coat', () => {
+  const save = freshSave();
+  save.clears['mike-0'] = { moves: 5, time: 30 };
+  const found = Progress.discoveredSpecies(save);
+  assert.ok(found.includes('mike'));
+  assert.ok(found.includes('shiromike'));
+  assert.equal(Progress.bookProgress(save).total, 130);
+});
+
+test('quiz offers four options and one right answer', () => {
+  const save = freshSave();
+  save.clears['mike-0'] = { moves: 5, time: 30 };
+  for (let i = 0; i < 6; i++) {
+    const q = Progress.quizQuestion(save, i, 0);
+    assert.equal(q.options.length, 4);
+    assert.ok(q.options.includes(q.correct));
+    assert.ok(q.fact);
+  }
+});
+
+test('daily puzzle is stable within a day', () => {
+  const save = freshSave();
   const date = new Date('2026-11-28T09:00:00+09:00');
-  const a = dailyStage(state, date);
-  const b = dailyStage(state, date);
-  assert.equal(a.stage.id, b.stage.id);
-  assert.equal(a.key, '2026-11-28');
-  assert.ok(!a.stage.pro);
+  assert.equal(Progress.dailyStage(save, date).stage.id, Progress.dailyStage(save, date).stage.id);
+  assert.equal(Progress.dailyStage(save, date).key, '2026-11-28');
+  assert.equal(Progress.dailyStage(save, date).stage.pro, false);
 });

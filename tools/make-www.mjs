@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WWW = resolve(ROOT, 'www');
-const COPY = ['index.html', 'styles.css', 'src', 'data', 'assets'];
+const COPY = ['index.html', 'styles.css', 'src', 'data', 'assets/brand', 'assets/fonts'];
 
 export async function makeWww() {
   await rm(WWW, { recursive: true, force: true });
