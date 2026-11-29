@@ -143,6 +143,8 @@ function renderNav() {
 /* -------------------------------------------------------------- router */
 function show(next, arg = null, options = null) {
   const settingsScroll = next === 'settings' && page === 'settings' ? app.scrollTop : 0;
+  // Same screen and argument → keep the scroll position (park filters, book rows).
+  const scrollTop = next === page && arg === pageArg && next !== 'game' ? app.scrollTop : settingsScroll;
   closeGame();
   page = next;
   pageArg = arg;
@@ -175,7 +177,7 @@ function show(next, arg = null, options = null) {
     privacy: renderPrivacy,
   };
   (screens[next] || renderHome)(arg);
-  app.scrollTop = settingsScroll;
+  app.scrollTop = scrollTop;
 }
 
 function closeGame() {
@@ -1391,13 +1393,13 @@ function renderPark() {
         again?.focus({ preventScroll: true });
       });
       lawn.append(tile);
-      canvasList.push([canvas, st]);
+      canvasList.push([canvas, st, id, pose]);
     });
     if (!shown.length) {
       lawn.append(el('p', { class: 'muted' }, favoritesOnly ? t('favoritesHint') : t('chooseParkCats')));
     }
     requestAnimationFrame(() => {
-      for (const [canvas, st] of canvasList) if (st) drawSprite(canvas, st, { padding: 4 });
+      for (const [canvas, st, id, pose] of canvasList) drawBreedIcon(canvas, id, { padding: 4, pose, fallback: st });
     });
   }
 
@@ -1769,7 +1771,7 @@ function renderDaily() {
   const breed = breedOf.get(st.species);
   sheet.append(el('h2', {}, `${breedName(breed)} · ${poseName(st.pose)}`));
   sheet.append(el('p', { class: 'sub' }, `${daily.key} · ${st.solution.length} ${t('piecesCount')}`));
-  requestAnimationFrame(() => drawSprite(canvas, st, { padding: 4 }));
+  requestAnimationFrame(() => drawBreedIcon(canvas, st.species, { padding: 4, pose: st.pose, fallback: st }));
   const go = el('button', { type: 'button', class: 'btn coral', style: 'width:100%;margin-top:8px' }, daily.done ? t('replay') : t('dailyPlay'));
   go.addEventListener('click', () => startStage(st));
   sheet.append(go);

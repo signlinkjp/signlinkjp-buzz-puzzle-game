@@ -13,7 +13,10 @@ test('settings has its own scrollable viewport and restores scroll on settings r
   for (const expected of [/min-height:\s*0/, /overflow-y:\s*auto/, /touch-action:\s*pan-y/, /padding-bottom:.*safe-area-inset-bottom/]) assert.match(rule,expected);
   assert.match(js,/classList\.toggle\('settings-page', next === 'settings'\)/);
   assert.match(js,/next === 'settings' && page === 'settings' \? app\.scrollTop : 0/);
-  assert.match(js,/app\.scrollTop = settingsScroll/);
+  // Build 6 keeps the scroll of every screen that re-renders with the same argument,
+  // and falls back to the settings scroll (0 elsewhere) for a fresh screen.
+  assert.match(js,/const scrollTop = next === page && arg === pageArg && next !== 'game' \? app\.scrollTop : settingsScroll/);
+  assert.match(js,/app\.scrollTop = scrollTop;/);
 });
 test('species introduction uses identity artwork, preserves the compact earned photo, and never grants an unlock', async () => {
   const mike = breedStages('mike').find(s => s.pose === 0);

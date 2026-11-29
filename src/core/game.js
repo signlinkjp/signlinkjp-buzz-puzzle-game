@@ -1,3 +1,4 @@
+import { LEGACY_BECKON } from '../../data/legacy-beckon.js';
 import { LEGACY_INTRO } from '../../data/legacy-intro.js';
 import { LEGACY_SITTING } from '../../data/legacy-sitting.js';
 /** Puzzle state and rules, independent of the DOM. */
@@ -177,6 +178,7 @@ export function finish(game, save) {
 export function stageForSavedBoard(stage, saved) {
   if (!Array.isArray(saved)) return stage;
   if (stage.id === LEGACY_INTRO.id) return LEGACY_INTRO;
+  if (stage.id === LEGACY_BECKON.id) return LEGACY_BECKON;
   return Object.hasOwn(LEGACY_SITTING, stage.id) ? LEGACY_SITTING[stage.id] : stage;
 }
 

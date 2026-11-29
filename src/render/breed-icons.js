@@ -72,7 +72,7 @@ const path=(d,f,s='',w=2)=>`<path d="${d}" fill="${f}"${s?` stroke="${s}" stroke
 const ellipse=(x,y,rx,ry,f,s='',w=2)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}"${s?` stroke="${s}" stroke-width="${w}"`:''}/>`;
 const line=(d,s,w=2)=>path(d,'none',s,w);
 /** SVG generated from catalogue data. No network or new bitmap dependency. */
-export function iconSVG(id, locked=false) {
+export function iconSVG(id, locked=false, pose=0) {
   const p=iconProfile(id); if(!p)return null;
   const [base,light,dark,accent]=locked?['#c5b9d1','#c5b9d1','#c5b9d1','#c5b9d1']:p.pal;
   const outline=locked?'#afa2bf':'#59444c';
@@ -113,6 +113,7 @@ export function iconSVG(id, locked=false) {
   const pawY=p.short?160:159;
   a+=ellipse(79,pawY,15,p.short?10:12,p.whiteFeet?light:p.pattern==='point'?dark:base,outline,2)+ellipse(113,pawY,15,p.short?10:12,p.whiteFeet?light:p.pattern==='point'?dark:base,outline,2);
   if(!locked)a+=line(`M75 ${pawY+4}v3m8 -3v3m26 -3v3m8 -3v3`,outline,1.2);
+  const headStart=a.length;
   if(p.mane)a+=path('M96 12 Q123 11 143 28 L151 48 161 67 151 83 153 103 133 108 122 126 103 115 96 132 81 115 61 125 54 106 37 104 41 83 30 68 41 49 42 30Q66 12 96 12Z',dark,outline,2.5);
   // Ears rendered outside the face, in breed-specific silhouettes.
   function ear(x,flip){
@@ -154,20 +155,71 @@ export function iconSVG(id, locked=false) {
     a+=line(`M96 ${my+1}v4q-5 5 -10 0 M96 ${my+5}q5 5 10 0`,outline,1.5);
     if(!p.flat) a+=line('M77 82l-15 -4 M77 87l-16 2 M115 82l15 -4 M115 87l16 2',outline,1.1);
   }
+  if (pose !== 0 && Number.isInteger(pose) && pose >= 1 && pose <= 9) {
+    // All poses share the exact same breed face and coat profile. Construct
+    // a new body for each pose instead of stretching the old pixel sprite.
+    const head=a.slice(headStart);
+    const defs=a.slice(0,a.indexOf('</defs>')+7);
+    const standing=[1,3,4,6,7].includes(pose), resting=[2,5].includes(pose);
+    const thick=p.fluffy||p.big, belly=thick?27:22;
+    const paw=p.whiteFeet?light:p.pattern==='point'?dark:base;
+    const layout={1:[62,76,.88,.88],2:[64,107,.86,.86],3:[62,70,.88,.88],4:[57,104,.85,.85],5:[62,119,.85,.85],6:[62,54,.82,.82],7:[57,102,.85,.85],8:[87,62,1,1],9:[87,76,.96,.96]}[pose];
+    const [hx,hy,sx,sy]=layout;
+    const tail=pose===5?'M139 142Q167 155 148 163Q120 173 100 159':pose===2?'M140 135Q172 151 158 160Q137 169 112 154':pose===6?'M139 103Q170 87 173 59':pose===4?'M136 102Q163 76 158 45':'M139 105Q169 114 172 86Q173 64 157 61';
+    const tw=p.tail==='bushy'?18:p.tail==='thick'?13:p.tail==='thin'?6:11;
+    let b=defs+ellipse(96,169,68,6,locked?'#eee7f1':'#e9d9c6');
+    if(pose!==8&&pose!==9&&p.tail!=='none'){
+      const d=p.tail==='bob'?'M141 112q15 -8 12 -20':tail;
+      b+=line(d,outline,tw+3)+line(d,base,tw);
+      if(p.pattern==='point'||p.tail==='tuft')b+=ellipse(p.tail==='bob'?153:pose===5?100:pose===2?112:pose===6?173:pose===4?158:157,p.tail==='bob'?92:pose===6?59:pose===4?45:pose===5?159:pose===2?154:61,tw/2,tw/2,dark);
+    }
+    if(standing){
+      const y=pose===6?96:pose===4?123:pose===7?127:110;
+      const rear=pose===6?123:pose===4?103:pose===7?116:112;
+      const footY=pose===6?143:163;
+      const legs=pose===3?[[65,y,47,footY],[87,y,100,footY],[125,rear,107,footY],[142,rear,153,footY]]:pose===6?[[67,y,35,119],[83,y,63,144],[125,rear,151,153],[140,rear,170,137]]:pose===4?[[56,y,19,162],[75,y,43,163],[124,rear,120,163],[140,rear,147,163]]:[[65,y,62,footY],[83,y,84,footY],[122,rear,124,footY],[140,rear,143,footY]];
+      for(const [x,y1,fx,fy] of legs){const yy=p.short?fy-19:y1;b+=line(`M${x} ${yy}Q${x} ${fy-14} ${fx} ${fy}`,outline,23)+line(`M${x} ${yy}Q${x} ${fy-14} ${fx} ${fy}`,paw,19)+ellipse(fx,fy,12,6,paw,outline,1.5);}
+      b+=ellipse(108,pose===4?117:pose===7?119:pose===6?98:108,48,belly,base,outline,2.8);
+      b+=ellipse(99,pose===4?128:pose===7?130:pose===6?109:119,29,9,light);
+    }else if(resting){
+      b+=ellipse(108,pose===5?139:135,57,pose===5?24:31,base,outline,2.8)+ellipse(92,151,33,10,light);
+      if(pose===2)b+=ellipse(64,158,14,7,paw,outline,2)+ellipse(87,158,14,7,paw,outline,2);
+    }else{
+      if(p.tail!=='none')b+=line('M120 149Q160 166 161 139Q166 119 147 115',outline,tw+3)+line('M120 149Q160 166 161 139Q166 119 147 115',base,tw);
+      b+=path(body,base,outline,2.8)+ellipse(96,136,22,32,light);
+      b+=ellipse(79,159,15,11,paw,outline,2)+ellipse(113,159,15,11,paw,outline,2);
+    }
+    // Coat markings follow the body, not just the face.
+    const clipId='posecoat'; const cy2=standing?(pose===4?117:pose===7?119:pose===6?98:108):resting?(pose===5?139:135):132;
+    const coat=standing?`<ellipse cx="108" cy="${cy2}" rx="48" ry="${belly}"/>`:resting?`<ellipse cx="108" cy="${cy2}" rx="57" ry="${pose===5?24:31}"/>`:`<path d="${body}"/>`;
+    b+=`<defs><clipPath id="${clipId}">${coat}</clipPath></defs><g clip-path="url(#${clipId})">`;
+    if(!locked){
+      if(['calico','tortie','bicolor','tuxedo','tabbywhite','van'].includes(p.pattern))b+=path(`M55 ${cy2-30}Q91 ${cy2-33} 91 ${cy2-4}T71 ${cy2+13}L48 ${cy2+5}Z`,dark)+path(`M122 ${cy2-29}Q157 ${cy2-20} 150 ${cy2+4}T116 ${cy2+14}Z`,p.pattern==='calico'||p.pattern==='tortie'?accent:dark);
+      if(['tabby','tiger','classic','tabbywhite','ticked'].includes(p.pattern))for(const x of [78,100,122,142])b+=line(`M${x} ${cy2-29}q-8 12 0 21`,dark,p.pattern==='tiger'?6:3.5);
+      if(['spotted','rosette','cloud'].includes(p.pattern))for(const [x,y] of [[85,-12],[108,-18],[130,-9],[148,-16],[98,3],[120,8],[142,8]])b+=ellipse(x,cy2+y,5,4,p.pattern==='spotted'?dark:base,dark,2.5);
+    }b+='</g>';
+    b+=`<g transform="translate(${hx} ${hy}) scale(${sx} ${sy}) translate(-96 -65)">${head}</g>`;
+    if(pose===8||pose===9){const d=pose===8?'M123 139Q148 112 143 69':'M121 138Q131 112 105 97';b+=line(d,outline,22)+line(d,paw,17);b+=ellipse(pose===8?143:105,pose===8?67:96,10,9,paw,outline,1.7);}
+    if(pose===5&&!locked){ // Closed eyes on the sleeping face, aligned to the original eye positions.
+      b+=`<g transform="translate(${hx} ${hy}) scale(${sx} ${sy}) translate(-96 -65)">`;
+      for(const x of [78,114])b+=ellipse(x,62,11,12,p.pattern==='point'?dark:base)+line(`M${x-7} 63q7 6 14 0`,outline,2);b+='</g>';
+    }
+    return b+'</svg>';
+  }
   return a+'</svg>';
 }
 // Bound decoded-image cache to the visible batches; never create 130 canvases at startup.
 const cache=new Map();
 const pendingDraw=new WeakMap();
-export function drawBreedIcon(canvas,id,{locked=false,padding=4,fallback=null}={}){
+export function drawBreedIcon(canvas,id,{locked=false,padding=4,fallback=null,pose=0}={}){
   const sp=byId.get(id); if(!sp){if(fallback)drawSprite(canvas,fallback,{locked,padding});return;}
   const token={}; pendingDraw.set(canvas,token);
-  const key=`${id}:${locked}`;
+  const key=`${id}:${locked}:${pose}`;
   let item=cache.get(key);
   if(item){cache.delete(key);cache.set(key,item);}else{
     const image=new Image();
     item={image,ready:new Promise((resolve,reject)=>{image.onload=()=>resolve(image);image.onerror=reject;})};
-    cache.set(key,item);image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(iconSVG(id,locked));
+    cache.set(key,item);image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(iconSVG(id,locked,pose));
     if(cache.size>48)cache.delete(cache.keys().next().value);
   }
   item.ready.then(image=>{
