@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {SPECIES} from '../data/species.js';
 import {BREEDS} from '../data/breeds.js';
 import {iconProfile,iconSVG,drawBreedIcon} from '../src/render/breed-icons.js';
@@ -42,7 +44,7 @@ test('identity screens use model art, earned photos and the playable board retai
   assert.match(s,/attachPortrait\(canvas, completedStage,/);
   assert.match(s,/attachPortrait\(canvas, st, \{ thumbnail: true/);
   assert.match(s,/drawBoard\(/);
-  const sw=readFileSync(new URL('../www/sw.js',import.meta.url),'utf8');assert.ok(sw.includes('./src/render/breed-icons.js'));
+  const swUrl=new URL('../www/sw.js',import.meta.url);if(!existsSync(swUrl)){execFileSync(process.execPath,[fileURLToPath(new URL('../tools/make-www.mjs',import.meta.url))],{stdio:'inherit'});}const sw=readFileSync(swUrl,'utf8');assert.ok(sw.includes('./src/render/breed-icons.js'));
 });
 test('asynchronous icon loading uses one decode per model and ignores stale/detached canvases',async()=>{
   const oldImage=globalThis.Image,oldWindow=globalThis.window;const images=[];
