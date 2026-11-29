@@ -147,11 +147,23 @@ const house = STAGES.filter((s) => s.species && !s.big && !s.catBoard);
 const big = STAGES.filter((s) => s.big);
 const pent = STAGES.filter((s) => s.challenge && /×/.test(s.challenge));
 const catBoards = STAGES.filter((s) => s.catBoard);
-check('stages: 595 house + 125 wild + 15 pure boards',
-  STAGES.length === 735 && house.length === 595 && big.length === 125
+check('stages: 525 house + 125 wild + 15 pure boards',
+  STAGES.length === 665 && house.length === 525 && big.length === 125
   && pent.length === 3 && catBoards.length === 12, STAGES.length);
-check('stages: five standard poses and preserved legacy bonuses',
-  [0,1,2,3,4,5,6,7,8,9].every(p=>house.filter(s=>s.pose===p).length===([0,1,2,3,5].includes(p)?105:14)) && [0,1,2,3,5].every(p=>big.filter(s=>s.pose===p).length===25));
+const rules = await import(resolve(ROOT, 'data/catalog-rules.js'));
+const speciesModForStages = await import(resolve(ROOT, 'data/species.js'));
+const perCat = speciesModForStages.SPECIES.map((sp) => {
+  const poses = STAGES.filter((s) => s.species === sp.id && !s.challenge && !s.catBoard).map((s) => s.pose).sort((a, b) => a - b);
+  const want = [...rules.posesFor(sp.id)].sort((a, b) => a - b);
+  return poses.length === want.length && poses.every((p, i) => p === want[i]);
+});
+check('stages: 130 cats x 5 poses (3-5 allowed), 100 free + 550 Pro',
+  perCat.every(Boolean)
+  && house.filter((s) => !s.pro).length === 100
+  && house.filter((s) => s.pro).length === 425
+  && big.every((s) => s.pro)
+  && [...pent, ...catBoards].every((s) => s.pro === true),
+  perCat.filter((ok) => !ok).length);
 check('stages: the difficulty curve starts at four pieces',
   house.filter((s) => s.pose === 0 && !s.expansion).every((s) => s.solution.length >= 4 && s.solution.length <= 6)
   && house.some((s) => s.solution.length === 4));
@@ -165,7 +177,20 @@ check('catalogue: every entry has origin, fact and sprite', speciesMod.SPECIES.e
 
 const breedsMod = await import(resolve(ROOT, 'data/breeds.js'));
 check('breeds: 105 house + 25 wild cats', breedsMod.BREEDS.length === 130 && breedsMod.BREEDS.filter((b) => b.big).length === 25 && breedsMod.BREEDS.filter((b) => !b.big).length === 105);
-check('breeds: 8 free cats, the rest Premium', breedsMod.BREEDS.filter((b) => b.free).length === 8);
+check('breeds: 20 free cats, the other 110 Premium',
+  breedsMod.BREEDS.filter((b) => b.free).length === 20
+  && rules.FREE_SPECIES.every((id) => breedsMod.BREEDS.find((b) => b.species === id)?.free)
+  && breedsMod.BREEDS.filter((b) => b.free).every((b) => rules.FREE_SPECIES.includes(b.species)));
+
+const portraitsMod = await import(resolve(ROOT, 'data/portraits.js'));
+const portraitKeys = Object.keys(portraitsMod.PORTRAITS);
+check('portraits: one photo per species, 260 files',
+  portraitKeys.length === 130
+  && speciesModForStages.SPECIES.every((sp) => {
+    const stage = STAGES.find((s) => s.id === `${sp.id}-0`);
+    return stage && portraitsMod.portraitFor(stage)?.image === `${sp.id}-0.webp`;
+  })
+  && readdirSync(resolve(ROOT, 'assets/portraits')).filter((f) => f.endsWith('.webp')).length === 260);
 
 const locales = await import(resolve(ROOT, 'src/locales.js'));
 const baseKeys = Object.keys(locales.LOCALES.ja);

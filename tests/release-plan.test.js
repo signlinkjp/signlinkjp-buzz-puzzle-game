@@ -1,33 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CAT_STAGES, BOARD_STAGES, SPECIES } from '../src/core/progress.js';
+import { CAT_STAGES, BOARD_STAGES, SPECIES, STAGES } from '../src/core/progress.js';
+import { PORTRAITS } from '../data/portraits.js';
+import { FREE_SPECIES, posesFor } from '../data/catalog-rules.js';
 const plan = JSON.parse(readFileSync(new URL('../docs/stage-release-plan.json',import.meta.url)));
-test('five standard poses per catalogue entry and future PRO reserve preserve all existing stages', () => {
- assert.deepEqual(plan.standardPoses,[0,1,2,3,5]);
- assert.deepEqual(plan.reservedPoses,[4,6,7,8,9]);
- assert.equal(plan.standard.length,650);
- assert.equal(plan.legacyBonus.length,70);
- assert.equal(plan.futurePro.length,580);
- const initial = [...plan.standard,...plan.legacyBonus];
- const all = [...initial,...plan.futurePro];
- assert.equal(new Set(all.map(s=>s.id)).size,1300);
- for (const sp of SPECIES) {
-  assert.deepEqual(plan.standard.filter(s=>s.species===sp.id).map(s=>s.pose).sort((a,b)=>a-b),plan.standardPoses);
-  assert.equal(all.filter(s=>s.species===sp.id).length,10);
- }
- const lookup = new Map(initial.map(s=>[s.id,s]));
- for (const s of CAT_STAGES) {
-  const planned = lookup.get(s.id);
-  assert.ok(planned?.implemented,s.id);
-  assert.equal(planned.pose,s.pose);
-  assert.equal(planned.species,s.species);
-  if (planned.existingStage) { assert.equal(planned.existingPro,Boolean(s.pro)); assert.equal(planned.access,s.pro?'existing-pro':'existing-free'); }
-  else { assert.equal(planned.access,'provisional-pro'); assert.equal(s.pro,true); } 
- }
- assert.equal(CAT_STAGES.length,720);
- assert.ok(initial.every(s=>s.implemented));
- assert.ok(plan.futurePro.every(s=>!s.existingStage && s.access==='future-pro'));
- assert.deepEqual(plan.pureStageIds.slice().sort(),BOARD_STAGES.map(s=>s.id).sort());
- assert.equal(plan.summary.initialTotalStages,735);
+test('the release plan matches the shipped catalogue: 130 cats x 5 poses, 20 free, 110 PRO, 15 boards', () => {
+  assert.deepEqual(plan.standardPoses, [0, 1, 2, 3, 5]);
+  assert.deepEqual(plan.poseOverrides, { mike: [0, 1, 2, 3, 8] });
+  assert.deepEqual(plan.freeSpecies, SPECIES.slice(0, 20).map((sp) => sp.id));
+  assert.equal(plan.freeSpecies.length, 20);
+  assert.equal(plan.proSpecies.length, 110);
+  assert.deepEqual([...plan.freeSpecies, ...plan.proSpecies].sort(), SPECIES.map((sp) => sp.id).sort());
+  assert.equal(plan.summary.totalStages, 665);
+  assert.equal(plan.summary.catStages, 650);
+  assert.equal(plan.summary.freeCatStages, 100);
+  assert.equal(plan.summary.proCatStages, 550);
+  assert.equal(plan.summary.portraits, 130);
+  assert.equal(plan.stages.length, plan.summary.totalStages);
+  // every shipped stage is documented once, with the shipped access and pose
+  const byId = new Map(plan.stages.map((s) => [s.id, s]));
+  assert.equal(byId.size, plan.stages.length);
+  for (const stage of STAGES) {
+    const row = byId.get(stage.id);
+    assert.ok(row, stage.id);
+    assert.equal(row.species, stage.species || null, stage.id);
+    assert.equal(row.pose, Number.isInteger(stage.pose) ? stage.pose : null, stage.id);
+    assert.equal(row.access, stage.pro ? 'pro' : 'free', stage.id);
+  }
+  for (const sp of SPECIES) {
+    const rows = plan.stages.filter((s) => s.species === sp.id && !s.pure);
+    assert.equal(rows.length, 5, sp.id);
+    assert.deepEqual(rows.map((r) => r.pose).sort((a, b) => a - b), [...posesFor(sp.id)].sort((a, b) => a - b), sp.id);
+    const free = plan.freeSpecies.includes(sp.id);
+    assert.ok(rows.every((r) => r.access === (free ? 'free' : 'pro')), sp.id);
+  }
+  assert.deepEqual(plan.pureStageIds.slice().sort(), BOARD_STAGES.map((s) => s.id).sort());
+  assert.ok(plan.stages.filter((s) => s.pure).every((s) => s.access === 'pro'));
+  assert.equal(plan.summary.proPureStages, BOARD_STAGES.length);
+  // the retired poses stay documented so old saves can be read
+  assert.equal(plan.retiredStageIds.length, 70);
+  assert.ok(plan.retiredStageIds.includes('mike-4'));
+  assert.ok(!plan.retiredStageIds.some((id) => byId.has(id)));
+  assert.equal(CAT_STAGES.length, 650);
+  assert.equal(Object.keys(PORTRAITS).length, plan.summary.portraits);
+  assert.ok(FREE_SPECIES.every((id) => plan.freeSpecies.includes(id)));
 });

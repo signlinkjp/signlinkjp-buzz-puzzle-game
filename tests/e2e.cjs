@@ -69,9 +69,9 @@ const shots = (name) => path.join(OUT, `buzz-puzzle-final-${name}.png`);
   assert((await page.locator('.card').count()) >= 14, 'breed cards');
   await page.locator('.card').first().click();
   await page.waitForTimeout(300);
-  assert((await page.locator('.list button').count()) === 10, 'ten poses');
+  assert((await page.locator('.list button').count()) === 5, 'five poses');
   await page.screenshot({ path: shots('poses') });
-  await page.locator('.list button').nth(5).click();
+  await page.locator('.list button').nth(3).click();
   await page.waitForTimeout(600);
   assert((await page.locator('.piece').count()) >= 10, 'tray pieces');
   const curve = await page.evaluate(() => {
@@ -152,7 +152,7 @@ const shots = (name) => path.join(OUT, `buzz-puzzle-final-${name}.png`);
 
   // --------------------------------------------------------------- park
   await page.evaluate(() => {
-    ['mike-0', 'mike-1', 'mike-2', 'mike-3', 'mike-4', 'chatora-0', 'kuro-0', 'shiro-0', 'hachiware-0'].forEach((id) => window.__e2e.clearStage(id));
+    ['mike-0', 'mike-1', 'mike-2', 'mike-3', 'mike-8', 'chatora-0', 'kuro-0', 'shiro-0', 'hachiware-0'].forEach((id) => window.__e2e.clearStage(id));
     window.__e2e.open('park');
   });
   await page.waitForTimeout(700);
@@ -229,6 +229,8 @@ const shots = (name) => path.join(OUT, `buzz-puzzle-final-${name}.png`);
   await page.screenshot({ path: shots('achievements') });
 
   // ---------------------------------------------------------- pentomino
+  // every pure board is PRO now: unlock it the same way the STORE does
+  await page.evaluate(() => window.__e2e.setPro(true));
   await page.evaluate(() => window.__e2e.open('pent'));
   await page.waitForTimeout(600);
   assert((await page.locator('.board-card').count()) === 15, 'three rectangles + twelve cats');

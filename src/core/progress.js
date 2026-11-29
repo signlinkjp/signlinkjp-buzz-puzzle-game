@@ -1,10 +1,10 @@
 /** Unlock rules, the 130-entry book, world map, badges, daily puzzle and quiz. */
-import { STAGES, POSES } from '../../data/stages.js';
+import { STAGES, ALL_STAGES, POSES } from '../../data/stages.js';
 import { BREEDS } from '../../data/breeds.js';
 import { SPECIES, LOOKS, REGIONS } from '../../data/species.js';
 import { CONFIG } from '../config.js';
 
-export { STAGES, POSES, BREEDS, SPECIES, LOOKS, REGIONS };
+export { STAGES, ALL_STAGES, POSES, BREEDS, SPECIES, LOOKS, REGIONS };
 
 export const CAT_STAGES = STAGES.filter((s) => s.species && !s.challenge && !s.catBoard);
 export const HOUSE_STAGES = CAT_STAGES.filter((s) => !s.big);
@@ -81,8 +81,24 @@ export function discoveredLooks(save) {
   return looks;
 }
 
+/** Every cat board ever shipped, so retired pose ids still credit their cat. */
+const speciesOfStageId = new Map();
+for (const stage of ALL_STAGES) {
+  if (stage.species && !stage.challenge && !stage.catBoard) speciesOfStageId.set(stage.id, stage.species);
+}
+
+/** Cats the player has cleared at least one board of, old save ids included. */
+export function clearedSpecies(save) {
+  const earned = new Set();
+  for (const id of Object.keys(save.clears || {})) {
+    const species = speciesOfStageId.get(id);
+    if (species) earned.add(species);
+  }
+  return earned;
+}
+
 export function discoveredSpecies(save) {
-  const earned = new Set(CAT_STAGES.filter(s => Boolean(save.clears?.[s.id])).map(s => s.species));
+  const earned = clearedSpecies(save);
   return SPECIES.filter(sp => earned.has(sp.id)).map(sp => sp.id);
 }
 
@@ -99,7 +115,7 @@ export function bookProgress(save) {
 export function collectionStats(save) {
   const cleared = CAT_STAGES.filter((s) => save.clears[s.id]);
   const poses = new Set(cleared.map((s) => `${s.species}-${s.pose}`));
-  const cats = new Set(cleared.map((s) => s.species));
+  const cats = clearedSpecies(save);
   const levels = LEVELS.map((name, index) => {
     const list = CAT_STAGES.filter((s) => levelOf(s) === index);
     return { name, index, done: list.filter((s) => save.clears[s.id]).length, total: list.length };
@@ -116,15 +132,17 @@ export function collectionStats(save) {
   };
 }
 
+/** Poses the shipped catalogue actually uses (v1.1: sit, stand, loaf, walk, sleep/beckon). */
 export function poseProgress(save) {
   return POSES.map(([ja, en], pose) => {
     const list = CAT_STAGES.filter((s) => s.pose === pose);
     return { pose, ja, en, done: list.filter((s) => save.clears[s.id]).length, total: list.length };
-  });
+  }).filter((row) => row.total > 0);
 }
 
 export function parkCats(save) {
-  return BREEDS.filter((b) => breedStages(b.species).some((s) => save.clears[s.id]));
+  const found = clearedSpecies(save);
+  return BREEDS.filter((b) => found.has(b.species));
 }
 
 export function parkName(save, species) {
@@ -133,7 +151,8 @@ export function parkName(save, species) {
 }
 
 export function parkFavorites(save) {
-  return BREEDS.filter((b) => save.park['fav-' + b.species] && breedStages(b.species).some((s) => save.clears[s.id]));
+  const found = clearedSpecies(save);
+  return BREEDS.filter((b) => save.park['fav-' + b.species] && found.has(b.species));
 }
 
 /** Park decorations unlock from real progress, the same way the dog park does. */
@@ -259,6 +278,9 @@ export function dailyStage(save, date = new Date()) {
 /* ---------------------------------------------------------------- last */
 export function lastStage(save) {
   if (save.last && byId.has(save.last)) return byId.get(save.last);
+  // A pose retired from the catalogue falls back to its cat's sit board.
+  const species = save.last ? speciesOfStageId.get(save.last) : null;
+  if (species && byId.has(species + '-0')) return byId.get(species + '-0');
   return STAGES.find((s) => s.id === 'mike-0');
 }
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, POSES } from '../data/stages.js';
+import { STAGES, ALL_STAGES, POSES } from '../data/stages.js';
+import { FREE_SPECIES, posesFor, catalogueAudit } from '../data/catalog-rules.js';
 import { BREEDS } from '../data/breeds.js';
 import { SPECIES, LOOKS, REGIONS } from '../data/species.js';
 import * as Progress from '../src/core/progress.js';
@@ -54,18 +55,40 @@ function holes(cells) {
   return (x1 - x0 + 1) * (y1 - y0 + 1) - set.size - seen.size;
 }
 
-test('735 boards: 595 house + 125 wild + 15 pure puzzles', () => {
-  assert.equal(STAGES.length, 735);
-  assert.equal(CAT.length, 720);
-  assert.equal(HOUSE.length, 595);
+test('665 boards: 525 house + 125 wild + 15 pure puzzles', () => {
+  assert.equal(STAGES.length, 665);
+  assert.equal(CAT.length, 650);
+  assert.equal(HOUSE.length, 525);
   assert.equal(BIG.length, 125);
   assert.equal(PENT.length, 3);
   assert.equal(BOARDS.length, 12);
   assert.equal(POSES.length, 10);
-  for (const pose of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
-    assert.equal(HOUSE.filter((s) => s.pose === pose).length, [0,1,2,3,5].includes(pose) ? 105 : 14, `pose ${pose}`);
+  for (const pose of [0, 1, 2, 3]) {
+    assert.equal(HOUSE.filter((s) => s.pose === pose).length, 105, `pose ${pose}`);
   }
+  assert.equal(HOUSE.filter((s) => s.pose === 5).length, 104, 'pose 5');
+  assert.equal(HOUSE.filter((s) => s.pose === 8).length, 1, 'mike keeps the Build 6 beckon cat');
   assert.equal(new Set(STAGES.map((s) => s.id)).size, STAGES.length);
+});
+
+test('catalogue curation: 130 cats with 3-5 poses, 20 free species and 110 PRO', () => {
+  const audit = catalogueAudit(STAGES);
+  assert.equal(audit.length, 130);
+  for (const row of audit) {
+    assert.ok(row.count >= 3 && row.count <= 5, `${row.species}: ${row.count}`);
+    assert.deepEqual(row.poses, [...posesFor(row.species)].sort((a, b) => a - b), row.species);
+  }
+  assert.deepEqual(FREE_SPECIES, SPECIES.slice(0, 20).map((sp) => sp.id));
+  const free = new Set(CAT.filter((s) => !s.pro).map((s) => s.species));
+  assert.equal(free.size, 20);
+  assert.deepEqual([...free].sort(), [...FREE_SPECIES].sort());
+  for (const stage of CAT) assert.equal(stage.pro, !free.has(stage.species), stage.id);
+  for (const stage of [...PENT, ...BOARDS]) assert.equal(stage.pro, true, stage.id);
+  // Every generated board is still shipped in ALL_STAGES, so old saves and
+  // progress audits keep their ids.
+  assert.equal(ALL_STAGES.length, 735);
+  assert.equal(new Set(ALL_STAGES.map((s) => s.id)).size, 735);
+  for (const stage of STAGES) assert.ok(ALL_STAGES.includes(stage), stage.id);
 });
 
 test('every stage is covered exactly by its shipped solution', () => {
@@ -97,14 +120,16 @@ test('the difficulty curve starts at four pieces and climbs pose by pose', () =>
   const sit = legacy.filter((s) => s.pose === 0);
   assert.ok(sit.every((s) => s.solution.length >= 4 && s.solution.length <= 6), 'sit 4-6 pieces');
   assert.ok(sit.some((s) => s.solution.length === 4), 'a four-piece first win');
-  const mean = (pose) => legacy.filter((s) => s.pose === pose)
-    .reduce((n, s) => n + s.solution.length, 0) / 14;
-  const order = [0, 8, 1, 9, 2, 3, 4, 5, 6, 7];
+  const mean = (pose) => {
+    const list = legacy.filter((s) => s.pose === pose);
+    return list.reduce((n, s) => n + s.solution.length, 0) / list.length;
+  };
+  const order = [0, 8, 1, 2, 3, 5];
   for (let i = 1; i < order.length; i++) {
     assert.ok(mean(order[i]) > mean(order[i - 1]) + 0.4,
       `pose ${order[i]} must be harder than pose ${order[i - 1]}`);
   }
-  assert.ok(mean(7) >= 24, 'the last pose is a master board');
+  assert.ok(mean(5) >= 18, 'the last pose is a full board');
   assert.ok(BIG.filter(s=>!s.expansion).every((s) => s.solution.length >= 25), 'big cats are master boards');
   for (const stage of CAT) {
     const expected = stage.solution.length <= 6 ? 0 : stage.solution.length <= 12 ? 1
@@ -166,15 +191,16 @@ test('catalogue: 130 unique entries, 105 house + 25 big cats', () => {
   assert.ok(Object.keys(LOOKS).length >= 40);
 });
 
-test('130 playable catalogue entries, five basic poses and preserved bonuses', () => {
+test('130 playable catalogue entries, five poses per cat', () => {
   assert.equal(BREEDS.length, 130);
   const house = BREEDS.filter((b) => !b.big);
   assert.equal(house.length, 105);
-  assert.equal(BREEDS.filter((b) => b.free).length, 8);
+  assert.equal(BREEDS.filter((b) => b.free).length, 20);
   for (const breed of house) {
     const list = Progress.breedStages(breed.species);
-    assert.ok([5,10].includes(list.length), breed.species);
-    assert.deepEqual([...list].map((s) => s.pose).sort((a, b) => a - b), list.length===10?[0,1,2,3,4,5,6,7,8,9]:[0,1,2,3,5]);
+    assert.equal(list.length, 5, breed.species);
+    assert.deepEqual([...list].map((s) => s.pose).sort((a, b) => a - b),
+      [...posesFor(breed.species)].sort((a, b) => a - b), breed.species);
     assert.deepEqual(list.map((s) => s.solution.length),
       [...list].map((s) => s.solution.length).sort((a, b) => a - b),
       `${breed.species} stages listed easiest first`);
@@ -187,13 +213,18 @@ test('130 playable catalogue entries, five basic poses and preserved bonuses', (
   }
 });
 
-test('free tier: 8 cats open, Premium opens the other six and the big cats', () => {
+test('free tier: the first 20 cats open, PRO opens the other 110 and every board', () => {
   const save = { clears: {}, boards: {}, solutions: {}, park: {}, pro: false };
+  const paid = { ...save, pro: true };
   assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'mike-0'), save), true);
-  assert.equal(Progress.stageOpen(STAGES.find((s) => s.species === 'sabi'), save), false);
-  assert.equal(Progress.stageOpen(STAGES.find((s) => s.species === 'sabi'), { ...save, pro: true }), true);
+  assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'sabi-0'), save), true);
+  assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'american_shorthair-0'), save), true);
+  assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'american_wirehair-0'), save), false);
+  assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'american_wirehair-0'), paid), true);
   assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'tiger-big'), save), false);
-  assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'pent-10x6'), save), true);
+  assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'tiger-big'), paid), true);
+  assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'pent-10x6'), save), false);
+  assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'pent-10x6'), paid), true);
 });
 
 test('world map regions cover every catalogue entry', () => {

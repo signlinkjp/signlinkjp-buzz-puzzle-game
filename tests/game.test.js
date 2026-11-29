@@ -150,14 +150,17 @@ test('pentomino: one valid solution is recorded once, mirrors count as one', () 
   assert.equal(save.solutions[PENT.id].length, 1);
 });
 
-test('progress gate: 8 free cats, Premium for the rest', () => {
+test('progress gate: the first 20 cats free, PRO for the other 110 and every board', () => {
   const save = freshSave();
   const freeStage = STAGES.find((s) => s.id === 'mike-0');
-  const proStage = STAGES.find((s) => s.id === 'sabi-0');
+  const lastFree = STAGES.find((s) => s.id === 'american_shorthair-0');
+  const proStage = STAGES.find((s) => s.id === 'american_wirehair-0');
   assert.equal(Progress.stageOpen(freeStage, save), true);
+  assert.equal(Progress.stageOpen(lastFree, save), true);
   assert.equal(Progress.stageOpen(proStage, save), false);
   assert.equal(Progress.stageOpen(proStage, { ...save, pro: true }), true);
   assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'tiger-big'), save), false);
+  assert.equal(Progress.stageOpen(STAGES.find((s) => s.id === 'pent-10x6'), save), false);
 });
 
 test('collection credit requires the exact cat; shared coat previews remain available', () => {
@@ -193,7 +196,7 @@ test('daily puzzle is stable within a day', () => {
   assert.equal(Progress.dailyStage(save, date).stage.pro, false);
 });
 
-test('all 735 shipped boards complete through the actual game engine and record exact stage ids', () => {
+test('all 665 shipped boards complete through the actual game engine and record exact stage ids', () => {
   const save = freshSave(); save.pro = true;
   for (const st of STAGES) {
     const game = Game.createGame(st);
@@ -202,8 +205,25 @@ test('all 735 shipped boards complete through the actual game engine and record 
     assert.ok(save.clears[st.id], st.id);
     assert.equal(game.pieces.filter(p => p.at).length, st.solution.length, st.id);
   }
-  assert.equal(Object.keys(save.clears).length, 735);
+  assert.equal(Object.keys(save.clears).length, 665);
   assert.equal(Progress.bookProgress(save).found,130);
-  assert.equal(Progress.collectionStats(save).poses,720);
+  assert.equal(Progress.collectionStats(save).poses,650);
   assert.equal(Progress.collectionStats(save).cats,130);
+});
+
+test('a save made before v1.1 keeps its cats, park and cleared count without errors', () => {
+  const save = freshSave();
+  // poses that are no longer shipped, plus one that still is
+  save.clears['mike-4'] = { moves: 15 };
+  save.clears['persian-8'] = { moves: 6 };
+  save.clears['mike-0'] = { moves: 4 };
+  save.last = 'mike-4';
+  assert.deepEqual(Progress.discoveredSpecies(save).sort(), ['mike', 'persian']);
+  assert.ok(Progress.parkCats(save).some((b) => b.species === 'mike'));
+  assert.equal(Progress.clearedCount(save), 1);
+  assert.equal(Progress.lastStage(save).id, 'mike-0');
+  save.last = 'persian-8';
+  assert.equal(Progress.lastStage(save).id, 'persian-0');
+  assert.ok(Progress.collectionStats(save).cleared >= 1);
+  assert.equal(Progress.achievements(save).find((a) => a.id === 'first').done, true);
 });

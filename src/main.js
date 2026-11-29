@@ -2123,6 +2123,10 @@ if (new URLSearchParams(location.search).has('e2e')) {
       return true;
     },
     open: (pageName, arg) => { show(pageName, arg); return true; },
+    setPro: (value = true) => { save.pro = Boolean(value); persist(); return save.pro; },
+    stages: () => STAGES.map((s) => ({ id: s.id, species: s.species || null, pose: s.pose ?? null, pro: Boolean(s.pro), challenge: s.challenge || null, catBoard: Boolean(s.catBoard) })),
+    species: () => SPECIES.map((sp) => sp.id),
+    portrait: (id) => Boolean(portraitFor(STAGES.find((s) => s.id === id))),
     select: (i) => { selectPiece(i); return true; },
     target: (i) => {
       if (!stage) return null;

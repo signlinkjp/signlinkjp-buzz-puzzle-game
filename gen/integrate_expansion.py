@@ -1,4 +1,10 @@
-"""Integrate generated exact covers, maintain release manifest, compact sprites and metadata."""
+"""Integrate generated exact covers, maintain release manifest, compact sprites and metadata.
+
+v1.1 note: data/stages.js ships a curated catalogue (POOL_STAGES -> STAGES via
+data/catalog-rules.js). This script writes the pool and the same curation tail,
+but the release/portrait manifests are now produced from the shipped data by
+`node tools/make-catalog-docs.mjs`; run that after regenerating.
+"""
 import json, itertools, hashlib, sys
 from pathlib import Path
 from expand_standard import ROOT,readjs,writejs
@@ -6,7 +12,7 @@ import build_data as b
 
 def main():
     d=ROOT/'data'; docs=ROOT/'docs'; path=d/'stages.js'
-    old=readjs(path,'STAGES'); old=[s for s in old if not s.get('expansion')]; ids={s['id'] for s in old}
+    old=readjs(path,'POOL_STAGES'); old=[s for s in old if not s.get('expansion')]; ids={s['id'] for s in old}
     plan=json.loads((docs/'stage-release-plan.json').read_text()); records={s:(x,e) for p in (ROOT/'gen/.expansion-checkpoint').glob('*.json') for s,x,e in json.loads(p.read_text())}
     new=[records[r['id']][0] for r in plan['standard'] if r['id'] not in ids and records.get(r['id'],(None,))[0]]
     # Fix repeated labels above 26 for new stages (engine stores index, legacy untouched).
@@ -19,8 +25,8 @@ def main():
     writejs(d/'expanded-stages.js','EXPANDED_STAGES',packed,'// Generated from exact-cover expansion checkpoints.\n')
     with (d/'expanded-stages.js').open('a') as f:
         f.write('''// Decode only the displayed stage; retain original full-resolution sprite.\nfor (const stage of EXPANDED_STAGES) {\n  let sprite;\n  Object.defineProperty(stage, 'image', { enumerable: true, get() {\n    return sprite ??= stage.imageRLE.map(row => row.replace(/(\\d+):([.0-9a-z])/g, (_, n, ch) => ch.repeat(Number(n))));\n  }});\n}\n''')
-    writejs(path,'STAGES',old,'// Original protected stages + standard expansion.\nimport { EXPANDED_STAGES } from "./expanded-stages.js";\nexport const POSES = '+json.dumps(b.POSES,ensure_ascii=False)+';\n')
-    with path.open('a') as f:f.write('STAGES.push(...EXPANDED_STAGES);\n')
+    writejs(path,'POOL_STAGES',old,'// Original protected stages + standard expansion.\nimport { EXPANDED_STAGES } from "./expanded-stages.js";\nimport { curateStages } from "./catalog-rules.js";\nexport const POSES = '+json.dumps(b.POSES,ensure_ascii=False)+';\n')
+    with path.open('a') as f:f.write('POOL_STAGES.push(...EXPANDED_STAGES);\nexport const ALL_STAGES = POOL_STAGES;\nexport const STAGES = curateStages(POOL_STAGES);\n')
     breeds=readjs(d/'breeds.js','BREEDS'); known={s['species'] for s in breeds}; playable={s['species'] for s in new+old if s.get('species') and not s.get('catBoard')}
     for sp in b.SPECIES:
         if sp['id'] not in playable or sp['id'] in known: continue

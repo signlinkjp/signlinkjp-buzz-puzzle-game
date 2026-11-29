@@ -1,16 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { CAT_STAGES, STAGES } from '../src/core/progress.js';
+import { SPECIES } from '../data/species.js';
 import { PORTRAITS, portraitFor, earnedPortraits } from '../data/portraits.js';
 import { portraitText, portraitURL } from '../src/render/portraits.js';
 const stage = STAGES.find(s => s.id === 'mike-0');
-test('stage portrait registry is exact, unique, and never assigned to pure puzzles', () => {
-  assert.equal(CAT_STAGES.length, 720); assert.equal(STAGES.length, 735);
+test('one portrait per species, registered on its sit stage and never on pure puzzles', () => {
+  assert.equal(CAT_STAGES.length, 650); assert.equal(STAGES.length, 665);
+  assert.equal(Object.keys(PORTRAITS).length, 130);
+  assert.equal(SPECIES.length, 130);
   const files = new Set();
-  for (const [id, p] of Object.entries(PORTRAITS)) {
-    const s = CAT_STAGES.find(x => x.id === id);
-    assert.ok(s, id); assert.equal(portraitFor(s), p);
+  for (const sp of SPECIES) {
+    const sit = CAT_STAGES.find(x => x.id === `${sp.id}-0`);
+    assert.ok(sit, sp.id);
+    assert.equal(sit.pose, 0, sp.id);
+    const p = PORTRAITS[`${sp.id}-0`];
+    assert.ok(p, sp.id);
+    assert.equal(p.species, sp.id);
+    assert.equal(p.pose, 0);
+    assert.equal(portraitFor(sit), p);
     assert.equal(p.source, 'AI-generated');
     for (const file of [p.image, p.thumb]) {
       assert.ok(!files.has(file)); files.add(file);
@@ -25,10 +34,13 @@ test('stage portrait registry is exact, unique, and never assigned to pure puzzl
   assert.equal(portraitFor({...stage, catBoard: true}), null);
   assert.equal(portraitFor({id:'toString'}), null);
   for (const s of STAGES.filter(s=>!CAT_STAGES.includes(s))) assert.equal(portraitFor(s),null);
+  // only the sit pose of each cat carries a photo; every other pose is null
+  for (const s of CAT_STAGES) assert.equal(Boolean(portraitFor(s)), s.pose === 0, s.id);
 });
 test('only earned exact stage images appear in the gallery, including on old saves', () => {
   assert.deepEqual(earnedPortraits(CAT_STAGES,{clears:{},pro:true}), []);
   assert.deepEqual(earnedPortraits(CAT_STAGES,{clears:{'mike-2':{moves:8}}}), []);
+  assert.deepEqual(earnedPortraits(CAT_STAGES,{clears:{'mike-1':{moves:8}}}), []);
   assert.deepEqual(earnedPortraits(CAT_STAGES,{clears:{'mike-0':{moves:4}}}).map(s=>s.id), ['mike-0']);
   assert.deepEqual(earnedPortraits(CAT_STAGES,{}), []);
 });
@@ -66,14 +78,9 @@ test('photo load reveals exact asset, error leaves pixel fallback; missing stage
   } finally { globalThis.document=oldDoc;globalThis.requestAnimationFrame=oldRaf; }
 });
 
-test('calico photo rewards use distinct originals and correspond to earned poses', () => {
-  const standing = STAGES.find(s=>s.id==='mike-1');
-  assert.equal(portraitFor(standing).pose,1);
-  assert.equal(portraitFor(standing).image,'mike-1.webp');
-  assert.notDeepEqual(readFileSync(new URL('../assets/portraits/mike-0.webp', import.meta.url)),readFileSync(new URL('../assets/portraits/mike-1.webp', import.meta.url)));
-  assert.deepEqual(earnedPortraits(CAT_STAGES,{clears:{'mike-1':{moves:8}}}).map(s=>s.id),['mike-1']);
-  assert.deepEqual(earnedPortraits(CAT_STAGES,{clears:{'mike-0':{},'mike-1':{},'mike-2':{}}}).map(s=>s.id),['mike-0','mike-1']);
+test('the portrait inventory documents one implemented photo per cat', () => {
   const inventory = JSON.parse(readFileSync(new URL('../docs/portrait-inventory.json',import.meta.url)));
-  assert.equal(inventory.length,720);
+  assert.equal(inventory.length,650);
   assert.deepEqual(inventory.filter(x=>x.status==='implemented').map(x=>x.stage).sort(),Object.keys(PORTRAITS).sort());
+  assert.deepEqual(inventory.filter(x=>x.status==='implemented').map(x=>x.pose).sort((a,b)=>a-b), Array(130).fill(0));
 });
