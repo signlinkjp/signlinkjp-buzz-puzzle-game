@@ -19,14 +19,14 @@ test('guide is pale, no-hint has no guide or coloured pieces',()=>{
   const a=board('play'); assert.ok(a.fills.some(x=>x.color==='#aa8877'&&x.alpha===0.28));
   const b=board('nohint');assert.ok(b.fills.some(x=>x.color==='#b5a6c6'));assert.ok(!b.fills.some(x=>stage.palette.includes(x.color)));
 });
-test('EASY and NORMAL use the same neutral blocks in board and tray; HARD keeps artwork',()=>{
+test('EASY and NORMAL reveal destination art on placement; HARD keeps own artwork',()=>{
   globalThis.window={devicePixelRatio:1};
   for (const difficulty of [0,1,2,3,4]) {
     const st={...stage,difficulty};
     assert.equal(usesPieceInk(st,'play'),difficulty>=2);
     assert.equal(usesPieceInk(st,'nohint'),false);
     const b=board('play',false,0,st);
-    assert.ok(b.fills.some(x=>x.color===(difficulty<2?'#b5a6c6':'#aa8877')&&x.alpha===1));
+    assert.ok(b.fills.some(x=>x.color===(difficulty<2?'#112233':'#aa8877')&&x.alpha===1));
     const c=mockCanvas(); drawPiece(c.ctx,st,piece,0,0,20,{ink:usesPieceInk(st)});
     assert.ok(c.fills.every(x=>x.color===(difficulty<2?'#b5a6c6':'#aa8877')));
   }
@@ -37,8 +37,8 @@ test('intact reference sprite is drawn once and clipped to the puzzle mask; nohi
   globalThis.document={createElement:()=>mockCanvas()};
   const st={...stage,id:'whole-art-test',difficulty:0,image:['01'],imagePalette:stage.palette};
   const c=board('play',false,0,st);
-  assert.equal(c.images.length,1);assert.equal(c.images[0].alpha,0.52);assert.equal(c.clips.length,1);
-  assert.ok(c.fills.some(x=>x.color==='#b5a6c6'&&x.alpha===1));
+  assert.equal(c.images.length,2);assert.equal(c.images[0].alpha,0.52);assert.equal(c.images[1].alpha,1);assert.equal(c.clips.length,2);
+  assert.ok(!c.fills.some(x=>x.color==='#b5a6c6'&&x.alpha===1));
   assert.equal(board('nohint',false,0,st).images.length,0);
   delete globalThis.document;
 });

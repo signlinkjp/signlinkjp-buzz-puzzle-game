@@ -160,7 +160,7 @@ export function drawBoard(canvas, game, { showDone = true } = {}) {
 
   const occupied = new Map();
   game.pieces.forEach((p, i) => {
-    if (!p.at) return;
+    if (!p.at || (game.drag?.active && game.drag.index === i)) return;
     p.cells.forEach(([a, b]) => occupied.set(p.at[0] + a + ',' + (p.at[1] + b), i));
   });
 
@@ -195,14 +195,21 @@ export function drawBoard(canvas, game, { showDone = true } = {}) {
     ctx.strokeRect(left + 0.4, top + 0.4, cell - 0.8, cell - 0.8);
   }
 
-  // 3) placed pieces, drawn from their own ink
+  // In guided EASY/NORMAL, placed blocks reveal the destination artwork.
+  const reveal = game.mode !== "nohint" && !usesPieceInk(stage, game.mode);
+  // 3) placed pieces, drawn from their own ink or the destination artwork
   for (const [x, y, ink] of stage.pixels) {
     const owner = occupied.get(x + ',' + y);
     if (owner === undefined) continue;
     const piece = game.pieces[owner];
     const index = piece.cells.findIndex(([a,b]) => piece.at[0] + a === x && piece.at[1] + b === y);
     const left = x0 + x * cell, top = y0 + y * cell;
-    if (!usesPieceInk(stage, game.mode) && (!game.done || game.completing)) {
+    if (reveal) {
+      if (stage.image) {
+        ctx.fillStyle = "#f4eadc";
+        ctx.fillRect(left, top, cell + 0.2, cell + 0.2);
+      } else paintInk(ctx, stage, ink, left, top, cell);
+    } else if (!usesPieceInk(stage, game.mode) && (!game.done || game.completing)) {
       ctx.fillStyle = NEUTRAL_PIECE;
       ctx.fillRect(left, top, cell + 0.2, cell + 0.2);
     } else {
@@ -210,10 +217,16 @@ export function drawBoard(canvas, game, { showDone = true } = {}) {
     }
   }
 
+  if (reveal && stage.image && occupied.size) {
+    ctx.save(); ctx.beginPath();
+    for (const [x,y] of stage.pixels) if (occupied.has(x+","+y)) ctx.rect(x0+x*cell,y0+y*cell,cell,cell);
+    ctx.clip(); drawStageImage(ctx, stage, x0, y0, cell); ctx.restore();
+  }
+
   // outline around each placed piece
   for (let i = 0; i < game.pieces.length; i++) {
     const piece = game.pieces[i];
-    if (!piece.at) continue;
+    if (!piece.at || (game.drag?.active && game.drag.index === i)) continue;
     const mine = new Set(piece.cells.map(([a, b]) => piece.at[0] + a + ',' + (piece.at[1] + b)));
     const selected = game.selected === i;
     ctx.beginPath();

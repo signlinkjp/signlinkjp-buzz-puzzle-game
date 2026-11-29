@@ -5,7 +5,7 @@ export const CONFIG = Object.freeze({
   appNameEn: 'Nekomino: Cat Puzzle',
   bundleId: 'jp.signlink.BuzzPuzzle',
   version: '1.0.0',
-  build: 3,
+  build: 4,
   repo: 'signlinkjp/signlinkjp-buzz-puzzle-game',
   contact: 't.maks.ts@gmail.com',
   iap: {

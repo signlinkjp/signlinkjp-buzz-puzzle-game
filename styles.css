@@ -193,7 +193,7 @@ body.playing nav { display: none; }
 .filters label { display: flex; align-items: center; gap: 5px; }
 .filters select { font: inherit; min-height: 34px; border-radius: 9px; border: 1px solid var(--line); background: #fffaf0; }
 .skip { position: absolute; right: 8px; bottom: 8px; padding: 4px 10px; border-radius: 10px; background: #fff6dd; font-size: .72rem; }
-.drag-ghost { position: fixed; z-index: 30; pointer-events: none; image-rendering: pixelated; filter: drop-shadow(0 3px 4px rgba(80, 50, 30, .35)); }
+.drag-ghost { position: fixed; top: 0; left: 0; will-change: transform; transition: none; z-index: 30; pointer-events: none; image-rendering: pixelated; filter: drop-shadow(0 3px 4px rgba(80, 50, 30, .35)); }
 .btn.ghost { background: rgba(255, 255, 255, .35); border: 2px solid rgba(120, 80, 40, .25); }
 
 /* --------------------------------------------------------------- book */

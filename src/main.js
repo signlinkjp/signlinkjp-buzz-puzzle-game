@@ -177,7 +177,7 @@ function show(next, arg = null, options = null) {
 function closeGame() {
   if (observer) observer.disconnect();
   observer = null;
-  game?.drag?.ghost?.remove();
+  disposeDrag(game?.drag);
   game = null;
   stage = null;
 }
@@ -559,6 +559,7 @@ function renderTray() {
     tile.addEventListener('pointermove', dragMove);
     tile.addEventListener('pointerup', dragEnd);
     tile.addEventListener('pointercancel', cancelDrag);
+    tile.addEventListener('lostpointercapture', cancelDrag);
     tray.append(tile);
   }
   tray.scrollLeft = scroll;
@@ -665,6 +666,13 @@ function coord(clientX, clientY) {
   return [Math.floor((x - x0) / cell), Math.floor((y - y0) / cell)];
 }
 
+function disposeDrag(drag) {
+  if (!drag) return;
+  if (drag.frame != null) cancelAnimationFrame(drag.frame);
+  drag.frame = null;
+  drag.ghost?.remove();
+}
+
 function dragMove(event) {
   const drag = game?.drag;
   if (!drag || event.pointerId !== drag.id || !game.geom) return;
@@ -678,42 +686,54 @@ function dragMove(event) {
     return;
   }
   drag.active = true;
-  const piece = game.pieces[drag.index];
-  const { x0, y0, cell } = game.geom;
-  const w = Math.max(...piece.cells.map((c) => c[0])) + 1;
-  const h = Math.max(...piece.cells.map((c) => c[1])) + 1;
-  const ox = drag.fromTray ? (w * cell) / 2 : (drag.grab?.[0] + 0.5) * cell;
-  const lift = [10, 24, 38][save.settings.lift ?? 1];
-  const oy = drag.fromTray ? h * cell + (event.pointerType === 'touch' ? lift + 4 : lift) : (drag.grab?.[1] + 0.5) * cell + (event.pointerType === 'touch' ? lift : 0);
-  const [x, y] = local(event.clientX, event.clientY);
-  if (drag.fromTray) {
-    const ghost = drag.ghost || document.createElement('canvas');
-    if (!drag.ghost) {
-      ghost.className = 'drag-ghost';
-      ghost.setAttribute('aria-hidden', 'true');
-      document.body.append(ghost);
-      drag.ghost = ghost;
-    }
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    ghost.width = Math.ceil(w * cell * dpr);
-    ghost.height = Math.ceil(h * cell * dpr);
-    ghost.style.width = `${w * cell}px`;
-    ghost.style.height = `${h * cell}px`;
-    const ctx = ghost.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w * cell, h * cell);
-    drawPiece(ctx, stage, { ...piece, ink: piece.ink }, 0, 0, cell, { ink: usesPieceInk(stage, game.mode) });
-    ghost.style.left = `${event.clientX - ox}px`;
-    ghost.style.top = `${event.clientY - oy}px`;
-    ghost.hidden = x >= 0 && y >= 0 && x <= game.geom.width && y <= game.geom.height + 14;
-  }
-  game.hover = Game.snap(game, drag.index, (x - ox - x0) / cell, (y - oy - y0) / cell, save.settings.snap ?? 1);
-  drawBoard($('#board'), game);
+  drag.latest = { clientX: event.clientX, clientY: event.clientY, pointerType: event.pointerType };
+  if (drag.frame == null) drag.frame = requestAnimationFrame(() => {
+    drag.frame = null;
+    if (game?.drag === drag) paintDrag(drag);
+  });
 }
 
-function cancelDrag() {
-  if (!game) return;
-  game.drag?.ghost?.remove();
+function paintDrag(drag, redraw = true) {
+  const event = drag.latest;
+  if (!event || !game?.geom) return;
+  const piece = game.pieces[drag.index];
+  const { x0, y0, cell } = game.geom;
+  const w = Math.max(...piece.cells.map(c => c[0])) + 1;
+  const h = Math.max(...piece.cells.map(c => c[1])) + 1;
+  const ox = drag.fromTray ? w * cell / 2 : (drag.grab[0] + 0.5) * cell;
+  const lift = [10, 24, 38][save.settings.lift ?? 1];
+  const oy = drag.fromTray ? h * cell + (event.pointerType === 'touch' ? lift + 4 : lift) : (drag.grab[1] + 0.5) * cell + (event.pointerType === 'touch' ? lift : 0);
+  const [x, y] = local(event.clientX, event.clientY);
+  const first = !drag.ghost;
+  if (first) {
+    drag.ghost = document.createElement('canvas');
+    drag.ghost.className = 'drag-ghost';
+    drag.ghost.setAttribute('aria-hidden', 'true');
+    document.body.append(drag.ghost);
+  }
+  const ghost = drag.ghost;
+  if (first || drag.cell !== cell) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const pad = 2;
+    ghost.width = Math.ceil((w * cell + pad * 2) * dpr);
+    ghost.height = Math.ceil((h * cell + pad * 2) * dpr);
+    ghost.style.width = `${w * cell + pad * 2}px`;
+    ghost.style.height = `${h * cell + pad * 2}px`;
+    const ctx = ghost.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawPiece(ctx, stage, piece, pad, pad, cell, { ink: usesPieceInk(stage, game.mode) });
+    drag.cell = cell;
+  }
+  ghost.style.transform = `translate3d(${event.clientX - ox - 2}px, ${event.clientY - oy - 2}px, 0)`;
+  const target = Game.snap(game, drag.index, (x - ox - x0) / cell, (y - oy - y0) / cell, save.settings.snap ?? 1);
+  const changed = !game.hover || game.hover[0] !== target[0] || game.hover[1] !== target[1];
+  game.hover = target;
+  if (redraw && (first || changed)) drawBoard($('#board'), game);
+}
+
+function cancelDrag(event) {
+  if (!game || (event && game.drag?.id !== event.pointerId)) return;
+  disposeDrag(game.drag);
   game.drag = null;
   game.hover = null;
   drawBoard($('#board'), game);
@@ -722,7 +742,10 @@ function cancelDrag() {
 function dragEnd(event) {
   const drag = game?.drag;
   if (!drag || event.pointerId !== drag.id) return;
-  if (drag.active) dragMove(event);
+  if (drag.active) {
+    drag.latest = { clientX: event.clientX, clientY: event.clientY, pointerType: event.pointerType };
+    paintDrag(drag, false);
+  }
   const target = game.hover;
   const placed = drag.active && target;
   cancelDrag();
@@ -831,6 +854,9 @@ function bindBoard(canvas) {
     if (game && !game.pointers.size) game.pinch = null;
     if (game) game.panDrag = null;
     cancelDrag();
+  };
+  canvas.onlostpointercapture = (event) => {
+    if (game?.drag?.id === event.pointerId) cancelDrag(event);
   };
   canvas.onkeydown = (event) => {
     const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
