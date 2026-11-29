@@ -10,7 +10,7 @@ import { rotate, flip, valid, occupancy, solved, canonicalSolution, normalize } 
 import * as Progress from './core/progress.js';
 import { portraitFor, earnedPortraits } from '../data/portraits.js';
 import { attachPortrait, openPortrait, portraitText } from './render/portraits.js';
-import { drawSprite, drawBoardSprite, drawBoard, drawTrayPiece, drawPiece, cellInk } from './render/art.js';
+import { drawSprite, drawBoardSprite, drawBoard, drawTrayPiece, drawPiece, cellInk, usesPieceInk } from './render/art.js';
 
 const { STAGES, BREEDS, SPECIES, POSES, CAT_STAGES, HOUSE_STAGES, BIG_STAGES, PENT_STAGES,
   CAT_BOARDS, BOARD_STAGES, LEVELS, breedOf, speciesOf, stageOpen, levelOf, levelName,
@@ -362,11 +362,12 @@ function startStage(st, options = {}) {
 function renderGame(st) {
   stage = st || pageArg;
   if (!stage) return show('play');
+  stage = Game.stageForSavedBoard(stage, save.boards[stage.id]);
   game = Game.createGame(stage, { hints: CONFIG.hintsPerStage, mode: pageOptions?.mode || 'play' });
   game.pieces = Game.restorePieces(stage, game.mask, save.boards[stage.id]);
   game.board = stage.id;
 
-  const wrapper = el('div', { class: 'game' });
+  const wrapper = el('div', { class: `game${stage.id === 'mike-0' ? ' intro-stage' : ''}` });
   app.append(wrapper);
 
   const head = el('div', { class: 'stage-head' });
@@ -498,7 +499,7 @@ function status(message = '') {
   if (guide) {
     const base = pageOptions?.practice
       ? (placed === 0 ? t('practiceStep1') : t('practiceStep2'))
-      : t('guidePlace');
+      : game.mode === 'nohint' ? t('noHintGuide') : t('guidePlace');
     guide.textContent = `${placed}/${game.pieces.length} · ${message || base}`;
   }
   const selected = game.selected >= 0 ? game.pieces[game.selected] : null;
@@ -520,7 +521,8 @@ function selectPiece(index) {
     tile.setAttribute('aria-pressed', String(index === Number(tile.dataset.piece)));
   }
   previewPiece();
-  refresh();
+  drawBoard($('#board'), game);
+  status();
 }
 
 function refresh(message = '') {
@@ -546,13 +548,14 @@ function renderTray() {
     tile.dataset.piece = i;
     const canvas = el('canvas', { 'aria-hidden': 'true' });
     tile.append(canvas, el('small', {}, piece.at ? '✓' : piece.label));
-    drawTrayPiece(canvas, stage, piece, undefined, 2, { ink: game.mode !== 'nohint' });
+    drawTrayPiece(canvas, stage, piece, undefined, 2, { ink: usesPieceInk(stage, game.mode) });
     tile.addEventListener('pointerdown', (event) => {
       if (!game || !event.isPrimary || event.button !== 0) return;
       selectPiece(i);
       try { tile.setPointerCapture(event.pointerId); } catch { /* synthetic pointer */ }
-      game.drag = { id: event.pointerId, index: i, start: [event.clientX, event.clientY], fromTray: true };
+      game.drag = { id: event.pointerId, index: i, start: [event.clientX, event.clientY], fromTray: true, startScroll: tray.scrollLeft };
     });
+    tile.addEventListener('click', (event) => { if (event.detail === 0) selectPiece(i); });
     tile.addEventListener('pointermove', dragMove);
     tile.addEventListener('pointerup', dragEnd);
     tile.addEventListener('pointercancel', cancelDrag);
@@ -570,11 +573,9 @@ function previewPiece() {
   const ctx = preview.getContext('2d');
   ctx.clearRect(0, 0, preview.width, preview.height);
   const piece = game.pieces[game.selected];
-  if (!piece) {
-    drawTrayPiece(preview, stage, game.pieces[0], undefined, 2, { ink: game.mode !== 'nohint' });
-    return;
-  }
-  drawTrayPiece(preview, stage, piece, undefined, 2, { ink: game.mode !== 'nohint' });
+  preview.style.visibility = piece ? 'visible' : 'hidden';
+  if (!piece) return;
+  drawTrayPiece(preview, stage, piece, undefined, 2, { ink: usesPieceInk(stage, game.mode) });
 }
 
 function transform(kind, vertical) {
@@ -636,7 +637,7 @@ function setZoom(value, anchor) {
   const next = Math.max(1, Math.min(4.5, value));
   const factor = next / game.zoom;
   if (anchor && geom) {
-    const origin = [geom.width / 2, geom.height / 2 + 9];
+    const origin = [geom.width / 2, geom.height / 2 + 6];
     game.pan = game.pan.map((p, i) => (p + origin[i] - anchor[i]) * factor + anchor[i] - origin[i]);
   }
   game.zoom = next;
@@ -667,7 +668,15 @@ function coord(clientX, clientY) {
 function dragMove(event) {
   const drag = game?.drag;
   if (!drag || event.pointerId !== drag.id || !game.geom) return;
-  if (!drag.active && Math.hypot(event.clientX - drag.start[0], event.clientY - drag.start[1]) < 6) return;
+  const dx = event.clientX - drag.start[0], dy = event.clientY - drag.start[1];
+  if (!drag.active && !drag.scrolling && Math.hypot(dx, dy) < 6) return;
+  const tray = $('#tray');
+  if (!drag.active && drag.fromTray && event.pointerType === 'touch' && tray &&
+      tray.scrollWidth > tray.clientWidth && (drag.scrolling || Math.abs(dx) > Math.abs(dy) * 1.6)) {
+    drag.scrolling = true;
+    tray.scrollLeft = drag.startScroll - dx;
+    return;
+  }
   drag.active = true;
   const piece = game.pieces[drag.index];
   const { x0, y0, cell } = game.geom;
@@ -693,7 +702,7 @@ function dragMove(event) {
     const ctx = ghost.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w * cell, h * cell);
-    drawPiece(ctx, stage, { ...piece, ink: piece.ink }, 0, 0, cell, { ink: game.mode !== 'nohint' });
+    drawPiece(ctx, stage, { ...piece, ink: piece.ink }, 0, 0, cell, { ink: usesPieceInk(stage, game.mode) });
     ghost.style.left = `${event.clientX - ox}px`;
     ghost.style.top = `${event.clientY - oy}px`;
     ghost.hidden = x >= 0 && y >= 0 && x <= game.geom.width && y <= game.geom.height + 14;
@@ -838,7 +847,7 @@ function bindBoard(canvas) {
 }
 
 function finishStage(isNew = false) {
-  save.stats.clears += 1;
+  // Game.finish already records this clear.
   persist();
   const board = $('.board-wrap');
   board?.classList.add('glow');

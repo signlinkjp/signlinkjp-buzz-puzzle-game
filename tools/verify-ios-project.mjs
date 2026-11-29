@@ -58,7 +58,10 @@ const buildNumbers = [...pbx.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].map(
 const marketing = [...pbx.matchAll(/MARKETING_VERSION = ([0-9.]+);/g)].map((m) => m[1]);
 check('pbxproj: bundle id is jp.signlink.BuzzPuzzle (2 places)', (pbx.match(/PRODUCT_BUNDLE_IDENTIFIER = jp\.signlink\.BuzzPuzzle;/g) || []).length === 2,
   pbx.match(/PRODUCT_BUNDLE_IDENTIFIER = [^;]+;/g));
-check('pbxproj: build number 2 in both configurations', buildNumbers.length === 2 && new Set(buildNumbers).size === 1 && buildNumbers[0] === 2, buildNumbers);
+const configBuild = Number((read('src/config.js').match(/^\s*build:\s*(\d+),/m) || [])[1]);
+check(`pbxproj: build number ${configBuild} in both configurations (src/config.js)`,
+  Number.isInteger(configBuild) && buildNumbers.length === 2 && new Set(buildNumbers).size === 1 && buildNumbers[0] === configBuild,
+  { configBuild, buildNumbers });
 check('pbxproj: marketing version 1.0.0', marketing.length === 2 && marketing.every((v) => v === '1.0.0'), marketing);
 check('pbxproj: AppIcon is compiled', /ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;/.test(pbx));
 

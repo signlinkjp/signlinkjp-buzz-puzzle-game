@@ -1,8 +1,8 @@
 # Build 3 — DogPuzzleWorld-final 同等仕上げ
 
 `DogPuzzleWorld-No001-final`（`work/dog-puzzle-final/`）を基準に、バズるパズルを
-「同じクオリティ・同じ完成度」まで引き上げた記録です。Bundle ID・表示名・Build 番号・
-StoreKit 商品 ID は Build 2 のまま変えていません。
+「同じクオリティ・同じ完成度」まで引き上げた記録です。Bundle ID・表示名・StoreKit 商品 ID は Build 2 のまま、
+Build 番号だけを 1.0.0 (3) へ上げています。
 
 ## 1. 難易度カーブ（入門4ピース → MASTER）
 
@@ -104,7 +104,41 @@ python3 scripts/puzzle-diversity.py   # 分割の監査
 ## 7. iOS・ストア契約（変更なし）
 
 - Bundle ID `jp.signlink.BuzzPuzzle` / 表示名 `バズるパズル`
-- `CURRENT_PROJECT_VERSION = 2` / `MARKETING_VERSION 1.0.0`
+- `CURRENT_PROJECT_VERSION = 3` / `MARKETING_VERSION 1.0.0`
 - StoreKit 2 `jp.signlink.BuzzPuzzle.pro`（¥300 買い切り、テスト注記なし）
 - 連絡先 `t.maks.ts@gmail.com` / リポジトリ `signlinkjp/signlinkjp-buzz-puzzle-game`
 - `www/` は `node tools/make-www.mjs` で再生成済み（payload 6MB 未満）
+
+## 8. リポジトリ反映（Phase 6〜9 をまとめて Build 3 として）
+
+Phase 5（Build 2）からは Phase 6〜9 の4段階ぶんが入ります。内容は
+`docs/dog-parity-phase6.md`〜`phase9.md` のとおりで、要点は次の通りです。
+
+- Phase 6: 盤面の空きマスを「完成ピクセル画像を一度だけ薄く描いてマスクでクリップ」
+  する方式へ変更（4×4 サンプルの個別描画をやめた）。グリッドは別描画のまま。
+  トレイを選択時に作り直さないようにして、タッチのスワイプ（横＝トレイ送り／
+  縦＝ドラッグ）を分離。練習ボタンと盤面高さを調整。
+- Phase 7: 最初の1面 `mike-0` だけを描き直し（6×6・23マス・4片）。旧盤面は
+  `data/legacy-intro.js` に退避して、旧セーブの途中盤面をそのまま再開できるようにした。
+  UI が1面目の盤面やトレイに重ならないよう調整。クリア回数の二重加算も修正。
+- Phase 8: 家猫おすわり13面（`mike-0` を含め14面）の正面ピクセルアートと分割を監査つきで
+  差し替え。旧盤面は `data/legacy-sitting.js` に退避。
+- Phase 9: そのうち5種（シャム・ペルシャ・メインクーン・ベンガル・スコティッシュ
+  フォールド）を品種ごとの見た目に描き分け（`phase9-breed-comparison.png` で比較）。
+  盤面の形・マス座標・正解・難易度は Phase 8 と同一（`phase9-geometry-baseline.json`）。
+
+ステージ数・ID・分割・図鑑・PRO 設定・既存セーブ形式は変えていません（735面・130種・12言語）。
+
+### 反映時の検証（このリポジトリで実行）
+
+```
+npm test                          59/59 pass
+node tools/verify-ios-project.mjs 69/69 pass（ios/App/App/public を消した状態）
+bash tools/preflight-local.sh     preflight OK
+npm run ios:sync                  www 生成 → cap sync ios 成功（public は確認後に削除）
+ライブの TestFlight ワークフロー preflight を手元再現: syntax OK / data OK: 735 stages,
+  130 cats, 12 languages / product・i18n OK / icons OK / web assets OK
+```
+
+`CURRENT_PROJECT_VERSION` を Debug / Release とも `3` に上げ、`src/config.js` の `build` と
+`tools/verify-ios-project.mjs` の番号チェックも同じ値を見るようにしました。

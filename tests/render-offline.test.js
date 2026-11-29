@@ -3,21 +3,53 @@ import assert from 'node:assert/strict';
 import {readFile, readdir} from 'node:fs/promises';
 import vm from 'node:vm';
 import {makeWww} from '../tools/make-www.mjs';
-import {drawBoard,drawPiece} from '../src/render/art.js';
+import {drawBoard,drawPiece,usesPieceInk} from '../src/render/art.js';
 
 function mockCanvas() {
-  const fills=[],strokes=[];
-  const ctx={globalAlpha:1,fillStyle:'',fillRect(x,y,w,h){fills.push({color:this.fillStyle,alpha:this.globalAlpha,x,y,w,h});},strokeRect(){},clearRect(){},setTransform(){},save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},stroke(){strokes.push(this.globalAlpha);},setLineDash(){}};
-  return {fills,strokes,ctx,getContext:()=>ctx,getBoundingClientRect:()=>({width:200,height:200}),width:200,height:200};
+  const fills=[],strokes=[],images=[],clips=[];
+  const ctx={globalAlpha:1,fillStyle:'',fillRect(x,y,w,h){fills.push({color:this.fillStyle,alpha:this.globalAlpha,x,y,w,h});},strokeRect(){},clearRect(){},setTransform(){},save(){this.savedAlpha=this.globalAlpha;},restore(){this.globalAlpha=this.savedAlpha??1;},beginPath(){},moveTo(){},lineTo(){},stroke(){strokes.push(this.globalAlpha);},setLineDash(){},rect(){},clip(){clips.push(true);},drawImage(...args){images.push({alpha:this.globalAlpha,args});}};
+  return {fills,strokes,images,clips,ctx,getContext:()=>ctx,getBoundingClientRect:()=>({width:200,height:200}),width:200,height:200};
 }
-const stage={id:'test',w:2,h:1,pixels:[[0,0,'0000000000000000'],[1,0,'1111111111111111']],palette:['#112233','#aa8877']};
+const stage={id:'test',difficulty:2,w:2,h:1,pixels:[[0,0,'0000000000000000'],[1,0,'1111111111111111']],palette:['#112233','#aa8877']};
 const piece={cells:[[0,0]],ink:['1111111111111111'],at:[0,0]};
-function board(mode,done=false,completing=0){const c=mockCanvas();drawBoard(c,{stage,mode,done,completing,zoom:1,pan:[0,0],pieces:[piece],selected:-1});return c;}
+function board(mode,done=false,completing=0,st=stage){const c=mockCanvas();drawBoard(c,{stage:st,mode,done,completing,zoom:1,pan:[0,0],pieces:[piece],selected:-1});return c;}
 
 test('guide is pale, no-hint has no guide or coloured pieces',()=>{
   globalThis.window={devicePixelRatio:1};
   const a=board('play'); assert.ok(a.fills.some(x=>x.color==='#aa8877'&&x.alpha===0.28));
-  const b=board('nohint');assert.ok(b.fills.some(x=>x.color==='#8d78bd'));assert.ok(!b.fills.some(x=>stage.palette.includes(x.color)));
+  const b=board('nohint');assert.ok(b.fills.some(x=>x.color==='#b5a6c6'));assert.ok(!b.fills.some(x=>stage.palette.includes(x.color)));
+});
+test('EASY and NORMAL use the same neutral blocks in board and tray; HARD keeps artwork',()=>{
+  globalThis.window={devicePixelRatio:1};
+  for (const difficulty of [0,1,2,3,4]) {
+    const st={...stage,difficulty};
+    assert.equal(usesPieceInk(st,'play'),difficulty>=2);
+    assert.equal(usesPieceInk(st,'nohint'),false);
+    const b=board('play',false,0,st);
+    assert.ok(b.fills.some(x=>x.color===(difficulty<2?'#b5a6c6':'#aa8877')&&x.alpha===1));
+    const c=mockCanvas(); drawPiece(c.ctx,st,piece,0,0,20,{ink:usesPieceInk(st)});
+    assert.ok(c.fills.every(x=>x.color===(difficulty<2?'#b5a6c6':'#aa8877')));
+  }
+  assert.equal(usesPieceInk({...stage,challenge:'10×6',difficulty:0}),true);
+});
+test('intact reference sprite is drawn once and clipped to the puzzle mask; nohint hides it',()=>{
+  globalThis.window={devicePixelRatio:1};
+  globalThis.document={createElement:()=>mockCanvas()};
+  const st={...stage,id:'whole-art-test',difficulty:0,image:['01'],imagePalette:stage.palette};
+  const c=board('play',false,0,st);
+  assert.equal(c.images.length,1);assert.equal(c.images[0].alpha,0.52);assert.equal(c.clips.length,1);
+  assert.ok(c.fills.some(x=>x.color==='#b5a6c6'&&x.alpha===1));
+  assert.equal(board('nohint',false,0,st).images.length,0);
+  delete globalThis.document;
+});
+test('tray selection updates the existing tiles without replacing the pointer target',async()=>{
+  const source=await readFile(new URL('../src/main.js',import.meta.url),'utf8');
+  const fn=source.match(/function selectPiece\(index\) \{[\s\S]*?\n\}/)[0];
+  const tiles=[0,1].map(i=>({dataset:{piece:String(i)},setAttribute(k,v){this[k]=v;}}));
+  const tray={children:tiles}, game={};let updates=0;
+  const context={game,Game:{select(g,i){g.selected=i;}},$:sel=>sel==='#tray'?tray:{},previewPiece(){updates++;},drawBoard(){updates++;},status(){updates++;}};
+  vm.runInNewContext(fn+';selectPiece(1);',context);
+  assert.equal(game.selected,1);assert.strictEqual(tray.children[0],tiles[0]);assert.equal(tiles[1]['aria-pressed'],'true');assert.equal(updates,3);
 });
 test('placed and tray pieces retain their own colour; final board loses seams',()=>{
   globalThis.window={devicePixelRatio:1};

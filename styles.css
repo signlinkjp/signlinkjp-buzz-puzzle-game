@@ -178,7 +178,7 @@ body.playing nav { display: none; }
 .traybar .secondary { padding: 6px 10px; border-radius: 11px; background: #f1e7d4; font-size: .78rem; }
 .tray { display: flex; overflow-x: auto; gap: 6px; padding: 5px; min-height: 68px; border-radius: 14px; background: #f4ead8; overscroll-behavior-x: contain; }
 .tray.expanded { display: grid; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); max-height: 178px; overflow: auto; }
-.piece { position: relative; flex: 0 0 70px; min-height: 62px; padding: 0; border-radius: 12px; background: #fffcf4; border: 1px solid #ecdcc2; touch-action: pan-x; }
+.piece { position: relative; flex: 0 0 70px; min-height: 62px; padding: 0; border-radius: 12px; background: #fffcf4; border: 1px solid #ecdcc2; touch-action: none; }
 .piece canvas { width: 62px; height: 46px; display: block; margin: auto; }
 .piece small { position: absolute; right: 4px; bottom: 1px; font-size: .58rem; color: var(--ink-soft); }
 .piece[aria-pressed="true"] { outline: 2.4px solid var(--lav); outline-offset: -2px; background: #fff4c9; }
@@ -437,3 +437,17 @@ dialog.portrait-viewer { box-sizing: border-box; width: min(96vw, 760px); max-wi
 .portrait-scroll .portrait-frame canvas { width: 100%; height: 100%; position: absolute; inset: 0; margin: 0; }
 .portrait-scroll.zoomed .portrait-frame { width: 200%; }
 @media (prefers-reduced-motion: reduce) { .portrait-image { transition: none; } }
+
+/* Keep the practice board and its controls within the phone layout. */
+.stage-head .practice-skip { grid-column: 1 / -1; justify-self: start; margin-left: 0; border-radius: 10px; }
+@media (max-height: 900px) and (max-width: 600px) {
+  .board-wrap canvas { height: clamp(210px, 35dvh, 340px); }
+}
+
+/* Keep zoom controls out of the first cat's silhouette and all four pieces visible. */
+.intro-stage .zoom { position: static; justify-content: flex-end; padding: 5px 6px 0; }
+.intro-stage .zoom button { width: 38px; height: 36px; }
+.intro-stage .board-wrap { display: flex; flex-direction: column-reverse; }
+.intro-stage .board-wrap canvas { height: clamp(210px, 32dvh, 320px); }
+.intro-stage .tray:not(.expanded) .piece { flex: 1 1 0; min-width: 0; }
+.intro-stage .tray:not(.expanded) .piece canvas { max-width: 100%; }

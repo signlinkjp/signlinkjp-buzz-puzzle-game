@@ -1,6 +1,12 @@
 /** Canvas painters: cat sprites, block pieces and the puzzle board. */
 const inkCache = new WeakMap();
 const spriteCache = new Map();
+const NEUTRAL_PIECE = "#b5a6c6";
+
+/** EASY / NORMAL use neutral pieces. Pure geometric puzzles retain their palette. */
+export function usesPieceInk(stage, mode = "play") {
+  return mode !== "nohint" && Boolean(stage.challenge || stage.catBoard || (stage.difficulty ?? 1) >= 2);
+}
 
 export function inkMap(stage) {
   if (inkCache.has(stage)) return inkCache.get(stage);
@@ -55,16 +61,28 @@ export function drawPiece(ctx, stage, piece, ox, oy, size, { ink = true } = {}) 
         ctx.fillRect(px, py, size, size);
       }
     } else {
-      ctx.fillStyle = '#8d78bd';
+      ctx.fillStyle = NEUTRAL_PIECE;
       ctx.fillRect(px, py, size, size);
     }
   }
   // seam between cells of the same piece
-  ctx.strokeStyle = 'rgba(60,40,50,.18)';
+  ctx.strokeStyle = 'rgba(60,40,50,.22)';
   ctx.lineWidth = Math.max(0.5, size * 0.045);
   for (const [x, y] of cells) {
     ctx.strokeRect(ox + x * size + 0.5, oy + y * size + 0.5, size - 1, size - 1);
   }
+  const shape = new Set(cells.map(([x,y]) => `${x},${y}`));
+  ctx.beginPath();
+  for (const [x,y] of cells) {
+    for (const [dx,dy,ax,ay,bx,by] of [[-1,0,0,0,0,1],[1,0,1,0,1,1],[0,-1,0,0,1,0],[0,1,0,1,1,1]]) {
+      if (shape.has(`${x+dx},${y+dy}`)) continue;
+      ctx.moveTo(ox+(x+ax)*size,oy+(y+ay)*size);
+      ctx.lineTo(ox+(x+bx)*size,oy+(y+by)*size);
+    }
+  }
+  ctx.strokeStyle = 'rgba(75,57,85,.62)';
+  ctx.lineWidth = Math.max(0.9,size*.055);
+  ctx.stroke();
   ctx.restore();
   return { w: w * size, h: h * size };
 }
@@ -146,22 +164,34 @@ export function drawBoard(canvas, game, { showDone = true } = {}) {
     p.cells.forEach(([a, b]) => occupied.set(p.at[0] + a + ',' + (p.at[1] + b), i));
   });
 
-  // 1) empty slots: a soft checker with a pale copy of the cat's own ink, so
-  //    the goal reads at a glance and the picture grows as pieces land
+  // Draw the intact reference art once, rather than a separate 4x4
+  // sample in each oversized cell. Clip to the playable mask: no fake slots.
+  const guided = game.mode !== 'nohint' && !stage.challenge && !game.done;
+  for (const [x, y] of stage.pixels) {
+    const left = x0 + x * cell, top = y0 + y * cell;
+    ctx.fillStyle = '#f4eadc';
+    ctx.fillRect(left, top, cell + 0.2, cell + 0.2);
+  }
+  if (guided && stage.image) {
+    ctx.save();
+    ctx.beginPath();
+    for (const [x, y] of stage.pixels) ctx.rect(x0 + x * cell, y0 + y * cell, cell, cell);
+    ctx.clip();
+    ctx.globalAlpha = 0.52;
+    drawStageImage(ctx, stage, x0, y0, cell);
+    ctx.restore();
+  }
   for (const [x, y, ink] of stage.pixels) {
-    const spot = x + ',' + y;
-    if (occupied.has(spot)) continue;
-    const left = x0 + x * cell;
-    const top = y0 + y * cell;
-    ctx.fillStyle = (x + y) % 2 ? '#ded2ee' : '#eae2f6';
-    ctx.fillRect(left, top, cell + 0.5, cell + 0.5);
-    if (game.mode !== 'nohint' && !stage.challenge) {
+    if (occupied.has(x + ',' + y)) continue;
+    const left = x0 + x * cell, top = y0 + y * cell;
+    // Legacy/custom stages without an intact sprite can still show their ink.
+    if (guided && !stage.image) {
       ctx.globalAlpha = 0.28;
       paintInk(ctx, stage, ink, left, top, cell);
       ctx.globalAlpha = 1;
     }
-    ctx.strokeStyle = 'rgba(90,70,120,.36)';
-    ctx.lineWidth = 0.7;
+    ctx.strokeStyle = 'rgba(109,88,75,.38)';
+    ctx.lineWidth = 0.85;
     ctx.strokeRect(left + 0.4, top + 0.4, cell - 0.8, cell - 0.8);
   }
 
@@ -172,8 +202,8 @@ export function drawBoard(canvas, game, { showDone = true } = {}) {
     const piece = game.pieces[owner];
     const index = piece.cells.findIndex(([a,b]) => piece.at[0] + a === x && piece.at[1] + b === y);
     const left = x0 + x * cell, top = y0 + y * cell;
-    if (game.mode === 'nohint' && !game.done) {
-      ctx.fillStyle = '#8d78bd';
+    if (!usesPieceInk(stage, game.mode) && (!game.done || game.completing)) {
+      ctx.fillStyle = NEUTRAL_PIECE;
       ctx.fillRect(left, top, cell + 0.2, cell + 0.2);
     } else {
       paintInk(ctx, stage, (game.done && !game.completing ? ink : piece.ink?.[index]) || ink, left, top, cell);
@@ -222,6 +252,7 @@ export function drawBoard(canvas, game, { showDone = true } = {}) {
   }
 
   if (game.done && showDone && stage.image) {
+    if (!game.completing) ctx.clearRect(x0, y0, stage.w * cell + 1, stage.h * cell + 1);
     const alpha = game.completing > 0 ? Math.min(1, game.completing) : 1;
     ctx.globalAlpha = alpha;
     drawStageImage(ctx, stage, x0, y0, cell);
@@ -254,12 +285,12 @@ function canPlace(game, index, x, y) {
   return piece.cells.every(([a, b]) => game.mask.has(x + a + ',' + (y + b)) && !taken.has(x + a + ',' + (y + b)));
 }
 
-const imageCache = new Map();
-const ghostCache = new Map();
+let imageCache = new WeakMap();
+let ghostCache = new WeakMap();
 
 /** A flat grey copy of the sprite: the goal reads clearly on cream paper. */
 function ghostImage(stage) {
-  if (ghostCache.has(stage.id)) return ghostCache.get(stage.id);
+  if (ghostCache.has(stage)) return ghostCache.get(stage);
   const { canvas, w, h } = stageImage(stage);
   const off = document.createElement('canvas');
   off.width = w;
@@ -270,7 +301,7 @@ function ghostImage(stage) {
   ctx.fillStyle = '#8d8178';
   ctx.fillRect(0, 0, w, h);
   const entry = { canvas: off, w, h };
-  ghostCache.set(stage.id, entry);
+  ghostCache.set(stage, entry);
   return entry;
 }
 
@@ -284,7 +315,7 @@ export function drawGhostImage(ctx, stage, x0, y0, cell) {
 }
 
 function stageImage(stage) {
-  if (imageCache.has(stage.id)) return imageCache.get(stage.id);
+  if (imageCache.has(stage)) return imageCache.get(stage);
   const rows = stage.image;
   const h = rows.length;
   const w = rows[0].length;
@@ -302,8 +333,8 @@ function stageImage(stage) {
       ctx.fillRect(x, y, 1, 1);
     }
   }
-  imageCache.set(stage.id, { canvas: off, w, h });
-  return imageCache.get(stage.id);
+  imageCache.set(stage, { canvas: off, w, h });
+  return imageCache.get(stage);
 }
 
 export function drawStageImage(ctx, stage, x0, y0, cell) {
@@ -358,6 +389,6 @@ export function drawTrayPiece(canvas, stage, piece, size, dpr = 2, { ink = true 
 
 export function clearSpriteCache() {
   spriteCache.clear();
-  imageCache.clear();
-  ghostCache.clear();
+  imageCache = new WeakMap();
+  ghostCache = new WeakMap();
 }

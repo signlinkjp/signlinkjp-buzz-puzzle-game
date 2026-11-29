@@ -1,0 +1,80 @@
+[
+  {
+    "id": "chatora-0",
+    "pieces": 4,
+    "cells": 23,
+    "similarity": 0.27083333333333337
+  },
+  {
+    "id": "kuro-0",
+    "pieces": 4,
+    "cells": 23,
+    "similarity": 0.2357142857142857
+  },
+  {
+    "id": "shiro-0",
+    "pieces": 5,
+    "cells": 35,
+    "similarity": 0.07
+  },
+  {
+    "id": "hachiware-0",
+    "pieces": 5,
+    "cells": 35,
+    "similarity": 0.3693181818181818
+  },
+  {
+    "id": "sabatora-0",
+    "pieces": 5,
+    "cells": 35,
+    "similarity": 0.11160714285714285
+  },
+  {
+    "id": "kijitora-0",
+    "pieces": 6,
+    "cells": 40,
+    "similarity": 0.1272727272727273
+  },
+  {
+    "id": "gure-0",
+    "pieces": 6,
+    "cells": 40,
+    "similarity": 0.185
+  },
+  {
+    "id": "sabi-0",
+    "pieces": 6,
+    "cells": 40,
+    "similarity": 0.16999999999999998
+  },
+  {
+    "id": "shamu-0",
+    "pieces": 6,
+    "cells": 40,
+    "similarity": 0.26
+  },
+  {
+    "id": "persian-0",
+    "pieces": 5,
+    "cells": 35,
+    "similarity": 0.2875
+  },
+  {
+    "id": "maine_coon-0",
+    "pieces": 5,
+    "cells": 35,
+    "similarity": 0.2611111111111111
+  },
+  {
+    "id": "bengal-0",
+    "pieces": 6,
+    "cells": 40,
+    "similarity": 0.26
+  },
+  {
+    "id": "scottish_fold-0",
+    "pieces": 6,
+    "cells": 40,
+    "similarity": 0.2
+  }
+]

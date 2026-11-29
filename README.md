@@ -2,7 +2,7 @@
 
 ねこを組み立てる、ピクセル×猫図鑑パズル。
 高精細ピクセル猫のシルエットを、毛柄入りのブロックピースで埋めていく iOS アプリ
-（Bundle ID `jp.signlink.BuzzPuzzle` / v1.0.0 Build 2）です。
+（Bundle ID `jp.signlink.BuzzPuzzle` / v1.0.0 Build 3）です。
 `DogPuzzleWorld v0.4.0` の描画方式（連続座標で描いた絵から「高精細イラスト用ドット」と
 「毛柄入りの盤面セル」を同時に生成する `art()`）を取り込み、猫14種×10ポーズ＋大型ネコ科12＋
 ペントミノ15面へ刷新しました。猫の絵は `gen/catart.py` が 16×12 の連続座標に楕円・カプセル・
@@ -137,7 +137,7 @@ python3 gen/build_data.py
 ## iOS
 
 ```
-ios/App/App.xcodeproj        Xcode プロジェクト（Build 2 / MARKETING_VERSION 1.0.0）
+ios/App/App.xcodeproj        Xcode プロジェクト（Build 3 / MARKETING_VERSION 1.0.0）
 ios/App/App/AppDelegate.swift  StoreKit 2 プラグイン（jp.signlink.BuzzPuzzle.pro）と BuzzAudio
 ios/App/App/Info.plist       CFBundleDisplayName = バズるパズル / 12言語 / 縦固定 / 非該当暗号
 ios/App/CapApp-SPM           Capacitor 8.6.2（Swift Package）

@@ -1,3 +1,5 @@
+import { LEGACY_INTRO } from '../../data/legacy-intro.js';
+import { LEGACY_SITTING } from '../../data/legacy-sitting.js';
 /** Puzzle state and rules, independent of the DOM. */
 import { key, normalize, rotate, flip, valid, occupancy, solved, canonicalSolution } from './engine.js';
 
@@ -170,13 +172,26 @@ export function finish(game, save) {
   return { first, newPose };
 }
 
+// Unversioned first-stage saves belong to the original board. A revised
+// board keeps its own revision so neither layout is restored against the other.
+export function stageForSavedBoard(stage, saved) {
+  if (!Array.isArray(saved)) return stage;
+  if (stage.id === LEGACY_INTRO.id) return LEGACY_INTRO;
+  return Object.hasOwn(LEGACY_SITTING, stage.id) ? LEGACY_SITTING[stage.id] : stage;
+}
+
 export function persistBoard(game, save) {
-  save.boards[game.stage.id] = game.pieces.map(({ cells, at }) => ({ cells, at }));
+  const pieces = game.pieces.map(({ cells, at }) => ({ cells, at }));
+  save.boards[game.stage.id] = game.stage.revision ? { revision: game.stage.revision, pieces } : pieces;
   return save;
 }
 
 export function restorePieces(stage, mask, saved) {
   const fresh = initialPieces(stage);
+  if (saved && !Array.isArray(saved)) {
+    if (saved.revision !== stage.revision) return fresh;
+    saved = saved.pieces;
+  }
   if (!Array.isArray(saved) || saved.length !== fresh.length) return fresh;
   const resumed = initialPieces(stage);
   for (let i = 0; i < fresh.length; i++) {
