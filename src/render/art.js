@@ -247,12 +247,21 @@ export function drawBoard(canvas, game, { showDone = true } = {}) {
         ctx.lineTo(left + bx * cell, top + by * cell);
       }
     }
-    ctx.strokeStyle = selected ? '#7c4dff' : 'rgba(58,42,48,.34)';
-    ctx.lineWidth = selected ? 2.4 : 1.1;
+    // A contrasting two-pass perimeter makes adjacent placed pieces readable
+    // over both dark and light artwork, without adding internal cell lines.
+    const fade = game.done && !stage.challenge ? (game.completing ? 1 - game.completing : 0) : 1;
+    const weight = Math.max(1.4, Math.min(2.6, cell * 0.065));
     ctx.lineJoin = 'round';
-    ctx.globalAlpha = game.done && !stage.challenge ? (game.completing ? 1 - game.completing : 0) : 1;
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = fade;
+    ctx.strokeStyle = 'rgba(255,250,236,.95)';
+    ctx.lineWidth = weight + 1.8;
+    ctx.stroke();
+    ctx.strokeStyle = selected ? '#6943cf' : 'rgba(65,43,49,.92)';
+    ctx.lineWidth = selected ? weight + 0.65 : weight;
     ctx.stroke();
     ctx.globalAlpha = 1;
+    ctx.lineCap = 'butt';
   }
 
   if (game.hint) overlay(ctx, game, game.hint, true, true);

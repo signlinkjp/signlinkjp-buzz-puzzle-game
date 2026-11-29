@@ -1,0 +1,410 @@
+
+> buzz-puzzle@1.0.0 test
+> node --test --test-concurrency=1 tests/*.test.js
+
+TAP version 13
+# Subtest: five breed art changes preserve every board geometry and all 730 unrelated stages
+ok 1 - five breed art changes preserve every board geometry and all 730 unrelated stages
+  ---
+  duration_ms: 22.812686
+  type: 'test'
+  ...
+# Subtest: each Phase8 in-progress save restores with Phase9 artwork and can clear
+ok 2 - each Phase8 in-progress save restores with Phase9 artwork and can clear
+  ---
+  duration_ms: 19.38294
+  type: 'test'
+  ...
+# Subtest: all 130 playable models have offline vector artwork and silhouette variants
+ok 3 - all 130 playable models have offline vector artwork and silhouette variants
+  ---
+  duration_ms: 13.177613
+  type: 'test'
+  ...
+# Subtest: recognizable breed traits are explicit, not just palette swaps
+ok 4 - recognizable breed traits are explicit, not just palette swaps
+  ---
+  duration_ms: 0.667586
+  type: 'test'
+  ...
+# Subtest: identity screens use model art, earned photos and the playable board retain separate renderers
+ok 5 - identity screens use model art, earned photos and the playable board retain separate renderers
+  ---
+  duration_ms: 1.866906
+  type: 'test'
+  ...
+# Subtest: asynchronous icon loading uses one decode per model and ignores stale/detached canvases
+ok 6 - asynchronous icon loading uses one decode per model and ignores stale/detached canvases
+  ---
+  duration_ms: 0.918209
+  type: 'test'
+  ...
+# Subtest: app identity stays the shipped one
+ok 7 - app identity stays the shipped one
+  ---
+  duration_ms: 1.584714
+  type: 'test'
+  ...
+# Subtest: iOS project keeps bundle id, display name and build 2
+ok 8 - iOS project keeps bundle id, display name and build 2
+  ---
+  duration_ms: 1.178186
+  type: 'test'
+  ...
+# Subtest: StoreKit 2 plugin and audio bridge are registered
+ok 9 - StoreKit 2 plugin and audio bridge are registered
+  ---
+  duration_ms: 0.188125
+  type: 'test'
+  ...
+# Subtest: icons are 1024x1024 RGB without alpha
+ok 10 - icons are 1024x1024 RGB without alpha
+  ---
+  duration_ms: 1.364248
+  type: 'test'
+  ...
+# Subtest: no test-purchase note or old contact address ships
+ok 11 - no test-purchase note or old contact address ships
+  ---
+  duration_ms: 1.37216
+  type: 'test'
+  ...
+# Subtest: the web app payload stays lean
+ok 12 - the web app payload stays lean
+  ---
+  duration_ms: 0.201797
+  type: 'test'
+  ...
+# Subtest: cap detail is portrait and full screen
+ok 13 - cap detail is portrait and full screen
+  ---
+  duration_ms: 0.225263
+  type: 'test'
+  ...
+# Subtest: large portrait collections are paged without loss or duplication
+ok 14 - large portrait collections are paged without loss or duplication
+  ---
+  duration_ms: 2.149809
+  type: 'test'
+  ...
+# Subtest: no two cat stages share the same cut, piece inventory or a near-duplicate cut
+ok 15 - no two cat stages share the same cut, piece inventory or a near-duplicate cut
+  ---
+  duration_ms: 692.812962
+  type: 'test'
+  ...
+# Subtest: a fresh game starts with every piece in the tray
+ok 16 - a fresh game starts with every piece in the tray
+  ---
+  duration_ms: 1.272008
+  type: 'test'
+  ...
+# Subtest: pieces carry their own 4x4 artwork in the same order as their cells
+ok 17 - pieces carry their own 4x4 artwork in the same order as their cells
+  ---
+  duration_ms: 0.267543
+  type: 'test'
+  ...
+# Subtest: rotating and flipping keep the piece artwork aligned
+ok 18 - rotating and flipping keep the piece artwork aligned
+  ---
+  duration_ms: 0.764954
+  type: 'test'
+  ...
+# Subtest: solving a stage marks it cleared and records stats
+ok 19 - solving a stage marks it cleared and records stats
+  ---
+  duration_ms: 1.201933
+  type: 'test'
+  ...
+# Subtest: a piece cannot leave the silhouette or overlap another
+ok 20 - a piece cannot leave the silhouette or overlap another
+  ---
+  duration_ms: 0.378661
+  type: 'test'
+  ...
+# Subtest: an alternative tiling of the same board also counts as solved
+ok 21 - an alternative tiling of the same board also counts as solved
+  ---
+  duration_ms: 0.224929
+  type: 'test'
+  ...
+# Subtest: undo and remove restore the tray state
+ok 22 - undo and remove restore the tray state
+  ---
+  duration_ms: 0.328115
+  type: 'test'
+  ...
+# Subtest: hints point at a real solution spot and run out
+ok 23 - hints point at a real solution spot and run out
+  ---
+  duration_ms: 0.561247
+  type: 'test'
+  ...
+# Subtest: a restored board comes back in the same orientation
+ok 24 - a restored board comes back in the same orientation
+  ---
+  duration_ms: 2.444077
+  type: 'test'
+  ...
+# Subtest: pentomino: one valid solution is recorded once, mirrors count as one
+ok 25 - pentomino: one valid solution is recorded once, mirrors count as one
+  ---
+  duration_ms: 14.949962
+  type: 'test'
+  ...
+# Subtest: progress gate: 8 free cats, Premium for the rest
+ok 26 - progress gate: 8 free cats, Premium for the rest
+  ---
+  duration_ms: 0.256116
+  type: 'test'
+  ...
+# Subtest: collection credit requires the exact cat; shared coat previews remain available
+ok 27 - collection credit requires the exact cat; shared coat previews remain available
+  ---
+  duration_ms: 9.879473
+  type: 'test'
+  ...
+# Subtest: quiz offers four options and one right answer
+ok 28 - quiz offers four options and one right answer
+  ---
+  duration_ms: 0.664382
+  type: 'test'
+  ...
+# Subtest: daily puzzle is stable within a day
+ok 29 - daily puzzle is stable within a day
+  ---
+  duration_ms: 0.230878
+  type: 'test'
+  ...
+# Subtest: all 735 shipped boards complete through the actual game engine and record exact stage ids
+ok 30 - all 735 shipped boards complete through the actual game engine and record exact stage ids
+  ---
+  duration_ms: 277.022595
+  type: 'test'
+  ...
+# Subtest: twelve languages, each with the same key set
+ok 31 - twelve languages, each with the same key set
+  ---
+  duration_ms: 2.064905
+  type: 'test'
+  ...
+# Subtest: translate covers Japanese, English and the other ten languages
+ok 32 - translate covers Japanese, English and the other ten languages
+  ---
+  duration_ms: 0.17225
+  type: 'test'
+  ...
+# Subtest: every extra key carries all twelve translations
+ok 33 - every extra key carries all twelve translations
+  ---
+  duration_ms: 0.262285
+  type: 'test'
+  ...
+# Subtest: stage ids are unique and stable
+ok 34 - stage ids are unique and stable
+  ---
+  duration_ms: 0.29825
+  type: 'test'
+  ...
+# Subtest: old first stage resumes exactly, then new revision appears after clearing
+ok 35 - old first stage resumes exactly, then new revision appears after clearing
+  ---
+  duration_ms: 3.600331
+  type: 'test'
+  ...
+# Subtest: revised four-piece board has a versioned save and correctly restores
+ok 36 - revised four-piece board has a versioned save and correctly restores
+  ---
+  duration_ms: 0.99449
+  type: 'test'
+  ...
+# Subtest: revised sprite has exact per-cell scale and no visible art outside the playable mask
+ok 37 - revised sprite has exact per-cell scale and no visible art outside the playable mask
+  ---
+  duration_ms: 0.533845
+  type: 'test'
+  ...
+# Subtest: settings has its own scrollable viewport and restores scroll on settings redraw
+ok 38 - settings has its own scrollable viewport and restores scroll on settings redraw
+  ---
+  duration_ms: 3.555273
+  type: 'test'
+  ...
+# Subtest: species introduction uses identity artwork, preserves the compact earned photo, and never grants an unlock
+ok 39 - species introduction uses identity artwork, preserves the compact earned photo, and never grants an unlock
+  ---
+  duration_ms: 1.489296
+  type: 'test'
+  ...
+# Subtest: placed-piece perimeter has a high contrast two-pass stroke, no internal seam, and fades at completion
+ok 40 - placed-piece perimeter has a high contrast two-pass stroke, no internal seam, and fades at completion
+  ---
+  duration_ms: 1.316886
+  type: 'test'
+  ...
+# Subtest: stage portrait registry is exact, unique, and never assigned to pure puzzles
+ok 41 - stage portrait registry is exact, unique, and never assigned to pure puzzles
+  ---
+  duration_ms: 2.206989
+  type: 'test'
+  ...
+# Subtest: only earned exact stage images appear in the gallery, including on old saves
+ok 42 - only earned exact stage images appear in the gallery, including on old saves
+  ---
+  duration_ms: 0.976724
+  type: 'test'
+  ...
+# Subtest: portrait text is available in all 12 languages; local URLs resolve for native and web
+ok 43 - portrait text is available in all 12 languages; local URLs resolve for native and web
+  ---
+  duration_ms: 0.286453
+  type: 'test'
+  ...
+# Subtest: photo load reveals exact asset, error leaves pixel fallback; missing stage stays unchanged
+ok 44 - photo load reveals exact asset, error leaves pixel fallback; missing stage stays unchanged
+  ---
+  duration_ms: 0.708719
+  type: 'test'
+  ...
+# Subtest: calico photo rewards use distinct originals and correspond to earned poses
+ok 45 - calico photo rewards use distinct originals and correspond to earned poses
+  ---
+  duration_ms: 3.681324
+  type: 'test'
+  ...
+# Subtest: five standard poses per catalogue entry and future PRO reserve preserve all existing stages
+ok 46 - five standard poses per catalogue entry and future PRO reserve preserve all existing stages
+  ---
+  duration_ms: 7.196547
+  type: 'test'
+  ...
+# Subtest: guide is pale, no-hint has no guide or coloured pieces
+ok 47 - guide is pale, no-hint has no guide or coloured pieces
+  ---
+  duration_ms: 3.480585
+  type: 'test'
+  ...
+# Subtest: EASY and NORMAL reveal destination art on placement; HARD keeps own artwork
+ok 48 - EASY and NORMAL reveal destination art on placement; HARD keeps own artwork
+  ---
+  duration_ms: 1.739194
+  type: 'test'
+  ...
+# Subtest: intact reference sprite is drawn once and clipped to the puzzle mask; nohint hides it
+ok 49 - intact reference sprite is drawn once and clipped to the puzzle mask; nohint hides it
+  ---
+  duration_ms: 0.593055
+  type: 'test'
+  ...
+# Subtest: tray selection updates the existing tiles without replacing the pointer target
+ok 50 - tray selection updates the existing tiles without replacing the pointer target
+  ---
+  duration_ms: 6.021383
+  type: 'test'
+  ...
+# Subtest: placed and tray pieces retain their own colour; final board loses seams
+ok 51 - placed and tray pieces retain their own colour; final board loses seams
+  ---
+  duration_ms: 0.316418
+  type: 'test'
+  ...
+# Subtest: release worker precaches all payload files and uses current cache offline
+ok 52 - release worker precaches all payload files and uses current cache offline
+  ---
+  duration_ms: 74.511935
+  type: 'test'
+  ...
+# Subtest: all 14 original sitting stages retain 4–6 pieces and exact sprite alignment
+ok 53 - all 14 original sitting stages retain 4–6 pieces and exact sprite alignment
+  ---
+  duration_ms: 9.540502
+  type: 'test'
+  ...
+# Subtest: 13 old boards and their new revisions independently resume and clear
+ok 54 - 13 old boards and their new revisions independently resume and clear
+  ---
+  duration_ms: 21.952687
+  type: 'test'
+  ...
+# Subtest: 735 boards: 595 house + 125 wild + 15 pure puzzles
+ok 55 - 735 boards: 595 house + 125 wild + 15 pure puzzles
+  ---
+  duration_ms: 1.691722
+  type: 'test'
+  ...
+# Subtest: every stage is covered exactly by its shipped solution
+ok 56 - every stage is covered exactly by its shipped solution
+  ---
+  duration_ms: 97.115372
+  type: 'test'
+  ...
+# Subtest: the difficulty curve starts at four pieces and climbs pose by pose
+ok 57 - the difficulty curve starts at four pieces and climbs pose by pose
+  ---
+  duration_ms: 0.860649
+  type: 'test'
+  ...
+# Subtest: every cat silhouette is one connected, hole-free mass
+ok 58 - every cat silhouette is one connected, hole-free mass
+  ---
+  duration_ms: 69.035012
+  type: 'test'
+  ...
+# Subtest: every cell carries 4x4 dots of its own artwork
+ok 59 - every cell carries 4x4 dots of its own artwork
+  ---
+  duration_ms: 48.067331
+  type: 'test'
+  ...
+# Subtest: display sprites cover the board exactly and the book shares one sprite per coat
+ok 60 - display sprites cover the board exactly and the book shares one sprite per coat
+  ---
+  duration_ms: 91.800024
+  type: 'test'
+  ...
+# Subtest: catalogue: 130 unique entries, 105 house + 25 big cats
+ok 61 - catalogue: 130 unique entries, 105 house + 25 big cats
+  ---
+  duration_ms: 0.347875
+  type: 'test'
+  ...
+# Subtest: 130 playable catalogue entries, five basic poses and preserved bonuses
+ok 62 - 130 playable catalogue entries, five basic poses and preserved bonuses
+  ---
+  duration_ms: 2.060078
+  type: 'test'
+  ...
+# Subtest: free tier: 8 cats open, Premium opens the other six and the big cats
+ok 63 - free tier: 8 cats open, Premium opens the other six and the big cats
+  ---
+  duration_ms: 0.572013
+  type: 'test'
+  ...
+# Subtest: world map regions cover every catalogue entry
+ok 64 - world map regions cover every catalogue entry
+  ---
+  duration_ms: 1.576017
+  type: 'test'
+  ...
+# Subtest: achievements start locked and unlock from real progress
+ok 65 - achievements start locked and unlock from real progress
+  ---
+  duration_ms: 2.23446
+  type: 'test'
+  ...
+# Subtest: pentomino boards use all twelve pieces once
+ok 66 - pentomino boards use all twelve pieces once
+  ---
+  duration_ms: 0.29829
+  type: 'test'
+  ...
+1..66
+# tests 66
+# suites 0
+# pass 66
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3616.340889

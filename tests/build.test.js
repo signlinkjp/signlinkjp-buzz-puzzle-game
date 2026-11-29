@@ -13,17 +13,17 @@ test('app identity stays the shipped one', () => {
   assert.equal(CONFIG.appName, 'バズるパズル');
   assert.equal(CONFIG.iap.pro, 'jp.signlink.BuzzPuzzle.pro');
   assert.equal(CONFIG.iap.price, '¥300');
-  assert.equal(CONFIG.build, 4);
+  assert.equal(CONFIG.build, 5);
   assert.equal(CONFIG.version, '1.0.0');
   assert.equal(CONFIG.contact, 't.maks.ts@gmail.com');
   assert.equal(CONFIG.repo, 'signlinkjp/signlinkjp-buzz-puzzle-game');
 });
 
-test('iOS project keeps bundle id, display name and build 4', () => {
+test('iOS project keeps bundle id, display name and build 5', () => {
   const pbx = read('ios/App/App.xcodeproj/project.pbxproj');
   assert.equal((pbx.match(/PRODUCT_BUNDLE_IDENTIFIER = jp\.signlink\.BuzzPuzzle;/g) || []).length, 2);
   const builds = [...pbx.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].map((m) => m[1]);
-  assert.deepEqual(builds, ['4', '4']);
+  assert.deepEqual(builds, ['5', '5']);
   const plist = read('ios/App/App/Info.plist');
   assert.match(plist, /<key>CFBundleDisplayName<\/key>\s*<string>バズるパズル<\/string>/);
   for (const lang of ['ja', 'en', 'zh-Hans', 'zh-Hant', 'ko', 'es', 'pt', 'fr', 'de', 'it', 'th', 'id']) {

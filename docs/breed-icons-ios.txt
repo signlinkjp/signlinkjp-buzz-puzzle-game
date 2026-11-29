@@ -1,0 +1,71 @@
+ok  structure: ios/App/App.xcodeproj/project.pbxproj
+ok  structure: ios/App/App.xcodeproj/xcshareddata/xcschemes/App.xcscheme
+ok  structure: ios/App/App/Info.plist
+ok  structure: ios/App/App/AppDelegate.swift
+ok  structure: ios/App/App/SceneDelegate.swift
+ok  structure: ios/App/App/Base.lproj/Main.storyboard
+ok  structure: ios/App/App/Base.lproj/LaunchScreen.storyboard
+ok  structure: ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+ok  structure: ios/App/CapApp-SPM/Package.swift
+ok  structure: ios/App/App/capacitor.config.json
+ok  structure: capacitor.config.json
+ok  structure: package.json
+ok  structure: index.html
+ok  structure: styles.css
+ok  structure: assets/brand/icon-256.png
+ok  structure: src/main.js
+ok  structure: src/i18n.js
+ok  structure: src/locales.js
+ok  structure: src/render/art.js
+ok  structure: src/core/game.js
+ok  structure: src/core/engine.js
+ok  structure: data/stages.js
+ok  structure: data/species.js
+ok  structure: data/breeds.js
+ok  structure: no stale ios/App/App/public
+ok  pbxproj: bundle id is jp.signlink.BuzzPuzzle (2 places)
+ok  pbxproj: build number 2 in both configurations
+ok  pbxproj: marketing version 1.0.0
+ok  pbxproj: AppIcon is compiled
+ok  Info.plist: development region ja
+ok  Info.plist: display name バズるパズル
+ok  Info.plist: portrait only
+ok  Info.plist: encryption exempt declared
+ok  Info.plist: full screen
+ok  Info.plist: 12 localisations declared
+ok  AppDelegate: imports StoreKit
+ok  AppDelegate: StoreKit plugin (jsName StoreKit)
+ok  AppDelegate: product id jp.signlink.BuzzPuzzle.pro
+ok  AppDelegate: audio bridge BuzzAudio
+ok  AppDelegate: explicit StoreKit registration
+ok  SceneDelegate: BuzzBridgeViewController root
+ok  Capacitor: appId matches
+ok  Capacitor: appName バズるパズル
+ok  Capacitor: webDir www
+ok  Capacitor: SPM version 8.6.2
+ok  icon: assets/icon-1024.png is 1024x1024 RGB (no alpha)
+ok  icon: ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png is 1024x1024 RGB (no alpha)
+ok  icon: all iOS sizes generated
+ok  config: bundle id
+ok  config: PRO product id
+ok  config: price ¥300
+ok  config: repo reference
+ok  brand: home and opening use the app icon
+ok  config: no test-purchase note in production source
+ok  locales: no old contact address
+ok  stages: all 735 stages tile exactly
+ok  stages: 595 house + 125 wild + 15 pure boards
+ok  stages: five standard poses and preserved legacy bonuses
+ok  stages: the difficulty curve starts at four pieces
+ok  boards: every cat board is sixty cells of twelve pentominoes
+ok  catalogue: 130 species (105 house + 25 big)
+ok  catalogue: every entry has origin, fact and sprite
+ok  breeds: 105 house + 25 wild cats
+ok  breeds: 8 free cats, the rest Premium
+ok  i18n: 12 languages, zero missing keys
+ok  www: distributable files build
+ok  www: viewport-fit=cover
+ok  www: title バズるパズル
+ok  www: checked core payload under 14 MiB
+
+69/69 iOS project checks passed

@@ -177,6 +177,8 @@ body.playing nav { display: none; }
 .traybar canvas { width: 66px; height: 44px; background: #fff3d8; border-radius: 12px; border: 1px solid #ecd9b8; }
 .traybar .secondary { padding: 6px 10px; border-radius: 11px; background: #f1e7d4; font-size: .78rem; }
 .tray { display: flex; overflow-x: auto; gap: 6px; padding: 5px; min-height: 68px; border-radius: 14px; background: #f4ead8; overscroll-behavior-x: contain; }
+/* No size/layout changes while dragging: only a visual return target. */
+.tray.return-target, .traybar.return-target { outline: 2px solid #7654b3; outline-offset: -2px; background: #eee5ff; border-radius: 14px; }
 .tray.expanded { display: grid; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); max-height: 178px; overflow: auto; }
 .piece { position: relative; flex: 0 0 70px; min-height: 62px; padding: 0; border-radius: 12px; background: #fffcf4; border: 1px solid #ecdcc2; touch-action: none; }
 .piece canvas { width: 62px; height: 46px; display: block; margin: auto; }
@@ -451,3 +453,15 @@ dialog.portrait-viewer { box-sizing: border-box; width: min(96vw, 760px); max-wi
 .intro-stage .board-wrap canvas { height: clamp(210px, 32dvh, 320px); }
 .intro-stage .tray:not(.expanded) .piece { flex: 1 1 0; min-width: 0; }
 .intro-stage .tray:not(.expanded) .piece canvas { max-width: 100%; }
+
+/* Settings is an independent scroll container: native root scrolling can remain
+   disabled for stable board gestures. Keep the fixed navigation clear of the end. */
+body.settings-page { height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+body.settings-page .top { flex: 0 0 auto; width: 100%; margin: 0 auto; }
+body.settings-page main { flex: 1 1 0; min-height: 0; width: 100%; margin: 0 auto; overflow-y: auto; overflow-x: hidden; touch-action: pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
+/* A full, rounded hero background, not the previous two-tone split. */
+.detail .play-cat-art { background: #fff1df; padding: 8px; overflow: hidden; }
+.detail .play-cat-art > canvas { width: 100%; max-width: 340px; height: clamp(170px, 28dvh, 250px); }
+.detail .play-cat-art .portrait-frame { width: 100%; max-width: 340px; }
+.detail .play-cat-art .portrait-frame canvas { height: clamp(170px, 28dvh, 250px); }
+.detail .play-cat-art .portrait-meta { margin-top: 4px; }
