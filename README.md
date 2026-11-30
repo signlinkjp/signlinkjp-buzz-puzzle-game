@@ -2,7 +2,7 @@
 
 ねこを組み立てる、ピクセル×猫図鑑パズル。
 高精細ピクセル猫のシルエットを、毛柄入りのブロックピースで埋めていく iOS アプリ
-（Bundle ID `jp.signlink.BuzzPuzzle` / v1.0.0 Build 8）です。
+（Bundle ID `jp.signlink.BuzzPuzzle` / v1.0.0 Build 9）です。
 `DogPuzzleWorld v0.4.0` の描画方式（連続座標で描いた絵から「高精細イラスト用ドット」と
 「毛柄入りの盤面セル」を同時に生成する `art()`）を取り込み、**全130種×5ポーズ（650面）＋
 ペントミノ15面**、無料20種・PRO110種、1種1枚の写真という構成に刷新しました。猫の絵は `gen/catart.py` が 16×12 の連続座標に楕円・カプセル・
@@ -14,6 +14,7 @@
 - TestFlight ワークフロー: [docs/ios-testflight.yml](docs/ios-testflight.yml)
 - Build 4 の変更点: [docs/build-4-changes.md](docs/build-4-changes.md)
 - Build 5 の変更点: [docs/build-5-changes.md](docs/build-5-changes.md)
+- Build 9 の変更点: [docs/build-10-changes.md](docs/build-10-changes.md)
 - Build 8 の変更点: [docs/build-9-changes.md](docs/build-9-changes.md)
 - Build 7 の変更点: [docs/build-8-changes.md](docs/build-8-changes.md)
 - v1.1 カタログ再構成（130種×5ポーズ・無料20種）: [docs/build-7-changes.md](docs/build-7-changes.md)
@@ -26,7 +27,7 @@
 | 世界地図 | 描きおろした世界地図に10地域のピン。地域ごとに発見済みの猫と国旗を集計し、地域をひらくと図鑑カードが並ぶ |
 | チャレンジ | 大型ネコ科25種125面・ペントミノ15（すべてPRO）・猫ごとの5ポーズ制覇に加え、ヒントなしで最少操作を競うノーヒントチャレンジ（105面） |
 | 大型ネコ科チャレンジ | トラ・ライオン・チーター・ジャガー・ヒョウ・ユキヒョウ・ピューマ・サーバル・オセロット・マヌルネコ・カラカルなど25種×5ポーズ＝125面（すべてPRO） |
-| 猫図鑑 | 130種（家猫105＋大型ネコ科25）。全130種を実際の写真カードで一覧表示（未発見は名前が「？？？」のまま、写真から拡大鑑賞できる）。発見した猫は名前・原産地・豆知識・獲得ポーズを表示。 |
+| 猫図鑑 | 130種（家猫105＋大型ネコ科25）。全130種を実際の写真カードで一覧表示し、未発見でも**正式名称**を表示（写真から拡大鑑賞できる）。発見した猫は名前・原産地・豆知識・獲得ポーズを表示。 |
 | コレクション | 仲間の猫・集めたポーズ・ステージ別の達成率 |
 | ねこパーク | クリアした猫が緑の公園で歩き回る。タップで鳴いて跳ねてハート。名前をつける・お気に入り（★）・お気に入りだけ表示・一緒に走る・獲得ポーズを選んで飾る・花壇/木/ベンチ/池/猫小屋などの飾りを左右中央に配置 |
 | ペントミノ | 12種のピースで長方形3面（10×6・12×5・15×4、すべて PRO）と、**猫型60マス12面**（12種を1回ずつ使って猫のシルエットを埋める） |
@@ -142,7 +143,7 @@ python3 gen/build_data.py
 ## iOS
 
 ```
-ios/App/App.xcodeproj        Xcode プロジェクト（Build 8 / MARKETING_VERSION 1.0.0）
+ios/App/App.xcodeproj        Xcode プロジェクト（Build 9 / MARKETING_VERSION 1.0.0）
 ios/App/App/AppDelegate.swift  StoreKit 2 プラグイン（jp.signlink.BuzzPuzzle.pro）と BuzzAudio
 ios/App/App/Info.plist       CFBundleDisplayName = PENTO CATS / 12言語 / 縦固定 / 非該当暗号
 ios/App/CapApp-SPM           Capacitor 8.6.2（Swift Package）

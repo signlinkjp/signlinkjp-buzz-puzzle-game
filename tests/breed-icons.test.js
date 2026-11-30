@@ -36,11 +36,17 @@ test('recognizable breed traits are explicit, not just palette swaps',()=>{
   assert.equal(p('tiger').pattern,'tiger');assert.equal(p('clouded_leopard').pattern,'cloud');
   assert.notEqual(iconSVG('jaguar'),iconSVG('leopard'));
 });
-test('identity screens show the real photo, while earned photos and the playable board keep their renderers',()=>{
+test('the choose-cat list keeps the vector icons, while the book and the breed page stay photos',()=>{
   const s=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
-  for(const [start,end] of [['renderPlay(arg)','renderPlayCat(species)'],['renderPlayCat(species)','startStage(st, options'],['renderBook(arg)','renderBookCat(species)'],['renderBookCat(species)','renderCollection()']]){
-    const section=s.slice(s.indexOf('function '+start),s.indexOf('function '+end));assert.match(section,/catPhoto\(/);assert.doesNotMatch(section,/drawBreedIcon\(/);
+  const section=(start,end)=>s.slice(s.indexOf('function '+start),s.indexOf('function '+end));
+  const play=section('renderPlay(arg)','renderPlayCat(species)');
+  assert.match(play,/drawBreedIcon\(/);
+  assert.doesNotMatch(play,/catPhoto\(/);
+  for(const [start,end] of [['renderPlayCat(species)','startStage(st, options'],['renderBook(arg)','renderBookCat(species)'],['renderBookCat(species)','renderCollection()']]){
+    const part=section(start,end);assert.match(part,/catPhoto\(/);assert.doesNotMatch(part,/drawBreedIcon\(/);
   }
+  // The book never hides a cat name behind "？？？" (Build 9).
+  assert.doesNotMatch(section('renderBook(arg)','renderCollection()'),/？？？/);
   // Vector art is only the fallback behind a photo that failed to load.
   assert.match(s,/function catPhoto\(/);assert.match(s,/drawBreedIcon\(canvas, species, \{ locked, padding: 4 \}\)/);
   assert.match(s,/attachPortrait\(canvas, completedStage,/);

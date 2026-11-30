@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "PENTO CATS — pixel cat puzzle with a 130-species photo book, cat park and pentomino (Capacitor 8 iOS / v1.0.0 Build 8)",
+  "description": "PENTO CATS — pixel cat puzzle with a 130-species photo book, cat park and pentomino (Capacitor 8 iOS / v1.0.0 Build 9)",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=22.0.0"

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { LANGUAGES, LANGUAGE_NAMES, LANGUAGE_TAGS, translate } from '../src/i18n.js';
 import { LOCALES } from '../src/locales.js';
 import { STAGES } from '../data/stages.js';
@@ -37,6 +38,7 @@ test('every extra key carries all twelve translations', () => {
     ['poseStretch', translate(8, 'poseStretch')],
     ['catPark', translate(10, 'catPark')],
     ['freeTierCats', translate(11, 'freeTierCats')],
+    ['freeUnlockNote', translate(0, 'freeUnlockNote')],
   ]) {
     assert.ok(values && values !== key, key);
   }
@@ -54,4 +56,18 @@ test('stage ids are unique and stable', () => {
   assert.ok(ids.includes('mike-0'));
   assert.ok(ids.includes('tiger-big'));
   assert.ok(ids.includes('pent-10x6'));
+});
+
+test('every key the app asks for resolves in all twelve languages', () => {
+  const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const keys = new Set([...source.matchAll(/\bt\('([A-Za-z0-9_]+)'/g)].map((m) => m[1]));
+  assert.ok(keys.size > 100, String(keys.size));
+  const missing = [];
+  for (const key of keys) {
+    for (let i = 0; i < 12; i++) {
+      const value = translate(i, key);
+      if (!value || value === key) missing.push(`${i}:${key}`);
+    }
+  }
+  assert.deepEqual(missing, []);
 });

@@ -307,14 +307,16 @@ function renderPlay(arg) {
     if (prog.done === prog.total && prog.total) card.append(el('span', { class: 'check' }, '✓'));
     card.addEventListener('click', () => { Audio.ui(); show('play-cat', breed.species); });
     grid.append(card);
-    canvases.push([canvas, breed.species, locked, breedName(breed)]);
+    canvases.push([canvas, Progress.breedStages(breed.species).find(s => s.pose === 0) || Progress.breedStages(breed.species)[0], locked]);
   }
   const controls = el('div', { class: 'row portrait-pages' });
   controls.append(el('button', { class: 'btn soft', type: 'button', onclick: () => show('play', {kind, index: batch.page - 1}) }, `‹ ${t('back')}`), el('span', {'aria-live':'polite'}, `${batch.page+1} / ${batch.pages}`), el('button', { class: 'btn soft', type: 'button', onclick: () => show('play', {kind, index: batch.page + 1}) }, `${t('next')} ›`));
   controls.firstChild.disabled = batch.page === 0;
   controls.lastChild.disabled = batch.page + 1 === batch.pages;
   if (batch.pages > 1) app.append(controls);
-  requestAnimationFrame(() => { for (const [cv, species, locked, label] of canvases) if (cv.isConnected) catPhoto(cv, species, { thumbnail: true, label, locked }); });
+  // "Choose a cat" keeps the vector breed icons of Build 7; the photos stay in
+  // the book, the breed page and the other cat lists.
+  requestAnimationFrame(() => { for (const [cv, st, locked] of canvases) if (cv.isConnected && st) drawBreedIcon(cv, st.species, { locked, padding: 3, fallback: st }); });
 }
 
 function renderPlayCat(species) {
@@ -1054,8 +1056,8 @@ function portraitButton(st, label = portraitLabel(st)) {
 }
 
 // The encyclopedia and every cat list show the real photo of all 130 cats.
-// The preview picture is public, so an unfound cat keeps its "？？？" name,
-// rarity line and dimmed card — only the drawing is replaced by its photo.
+// The preview picture and the species name are public (Build 9); an unfound cat
+// keeps only its dimmed card and its progress line hidden behind the detail note.
 function catPhotoStage(species) {
   return { id: `${species}-0`, species, pose: 0 };
 }
@@ -1140,7 +1142,7 @@ function renderBook(arg) {
     const known = Progress.bookEntryVisible(sp, save);
     const item = el('button', { type: 'button', class: `book-item${known ? '' : ' locked'}` });
     const canvas = el('canvas', { 'aria-hidden': 'true' });
-    item.append(canvas, el('strong', {}, known ? speciesName(sp) : '？？？'));
+    item.append(canvas, el('strong', {}, speciesName(sp)));
     item.append(el('small', {}, known ? (lang() === 0 ? sp.origin[0] : sp.origin[1]) : `${'★'.repeat(sp.rarity)}`));
     const owned = breedProgress(sp.id);
     if (owned.total) item.append(el('small', {}, `${t('posesOwned')} ${owned.done} / ${owned.total}`));
@@ -1159,7 +1161,7 @@ function renderBook(arg) {
   }
   requestAnimationFrame(() => {
     for (const [canvas, sp, locked] of pending) {
-      catPhoto(canvas, sp.id, { thumbnail: true, label: locked ? '？？？' : speciesName(sp), locked });
+      catPhoto(canvas, sp.id, { thumbnail: true, label: speciesName(sp), locked });
     }
   });
 }
@@ -1168,20 +1170,20 @@ function renderBookCat(species) {
   const sp = speciesOf.get(species);
   if (!sp) return show('book');
   const known = Progress.bookEntryVisible(sp, save);
-  // An unfound cat stays "？？？" in the top bar too, like its card and body.
-  header(known ? speciesName(sp) : '？？？', 'book', t('catBook'));
+  // The species name is always shown (Build 9): the book never masks it.
+  header(speciesName(sp), 'book', t('catBook'));
   const sheet = el('section', { class: 'detail' });
   const art = el('div', { class: 'art' });
   const canvas = el('canvas', { 'aria-hidden': 'true' });
   art.append(canvas);
   sheet.append(art);
-  sheet.append(el('h2', {}, known ? speciesName(sp) : '？？？'));
+  sheet.append(el('h2', {}, speciesName(sp)));
   sheet.append(el('p', { class: 'sub' }, `${sp.family === 'big' ? L('大型ネコ科', 'Big cat') : L('家猫', 'House cat')} · ${'★'.repeat(sp.rarity)}`));
   // The encyclopedia picture is the cat's real photo, public for all 130 cats
   // like the dog book; it opens the full-screen viewer with the ×2 zoom.
-  requestAnimationFrame(() => catPhoto(canvas, sp.id, { thumbnail: false, label: known ? speciesName(sp) : '？？？', locked: !known }));
+  requestAnimationFrame(() => catPhoto(canvas, sp.id, { thumbnail: false, label: speciesName(sp), locked: !known }));
   if (speciesPortrait(sp.id)) {
-    art.append(portraitButton(catPhotoStage(sp.id), known ? speciesName(sp) : '？？？'));
+    art.append(portraitButton(catPhotoStage(sp.id), speciesName(sp)));
     art.append(el('p', { class: 'portrait-meta' }, portraitText(lang())[1]));
   }
   if (known) {
@@ -1213,10 +1215,22 @@ function renderBookCat(species) {
       sheet.append(go);
     }
   } else {
-    sheet.append(el('p', {}, t('proUnlockNote')));
-    const go = el('button', { type: 'button', class: 'btn primary', style: 'width:100%;margin-top:10px' }, t('seePro'));
-    go.addEventListener('click', () => show('pro', { from: 'book', species: sp.id }));
-    sheet.append(go);
+    // An unfound cat explains itself by its own tier: a free cat opens with a
+    // cleared puzzle, only a PRO-only cat points at the Premium purchase.
+    const breed = breedOf.get(sp.id);
+    if (breed && !breed.free) {
+      sheet.append(el('p', {}, t('proUnlockNote')));
+      const go = el('button', { type: 'button', class: 'btn primary', style: 'width:100%;margin-top:10px' }, t('seePro'));
+      go.addEventListener('click', () => show('pro', { from: 'book', species: sp.id }));
+      sheet.append(go);
+    } else {
+      sheet.append(el('p', {}, t('freeUnlockNote')));
+      if (breed) {
+        const go = el('button', { type: 'button', class: 'btn coral', style: 'width:100%;margin-top:10px' }, t('playThisCat'));
+        go.addEventListener('click', () => { Audio.ui(); show('play-cat', sp.id); });
+        sheet.append(go);
+      }
+    }
   }
   app.append(sheet);
   // No duplicate gallery here: a species has one photo, already shown above.
@@ -1629,7 +1643,7 @@ function renderMapRegion(id) {
     const known = Progress.bookEntryVisible(sp, save);
     const item = el('button', { type: 'button', class: `book-item${known ? '' : ' locked'}` });
     const canvas = el('canvas', { 'aria-hidden': 'true' });
-    item.append(canvas, el('strong', {}, known ? speciesName(sp) : '？？？'));
+    item.append(canvas, el('strong', {}, speciesName(sp)));
     const meta = el('small', {});
     meta.append(flagChip(sp.flag), ' ', known ? (lang() === 0 ? sp.origin[0] : sp.origin[1]) : '');
     item.append(meta);
@@ -1642,7 +1656,7 @@ function renderMapRegion(id) {
   }
   requestAnimationFrame(() => {
     for (const [canvas, sp, locked] of pending) {
-      catPhoto(canvas, sp.id, { thumbnail: true, label: locked ? '？？？' : speciesName(sp), locked });
+      catPhoto(canvas, sp.id, { thumbnail: true, label: speciesName(sp), locked });
     }
   });
 }
