@@ -1848,9 +1848,11 @@ function shareHomeText(stats, book) {
 }
 
 function shareResultText(st) {
+  const name = breedName(breedOf.get(st.species));
   const line = st.challenge && /×/.test(st.challenge)
     ? `${st.challenge} · ${t('solutionsFound')} ${save.solutions[st.id]?.length || 0}`
-    : `${breedName(breedOf.get(st.species))} · ${poseName(st.pose)}`;
+    : st.catBoard ? `${name} · ${t('catBoardLabel')}`
+      : `${name} · ${poseName(st.pose)}`;
   return [t('appTitle'), line, t('puzzleComplete')].join('\n');
 }
 

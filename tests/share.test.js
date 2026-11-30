@@ -28,6 +28,7 @@ test('the shared text names the app and the result, in every language', () => {
   assert.match(main, /t\('appTitle'\),\s*t\('catsAndPoses'\)/);
   assert.match(main, /`\$\{t\('bookProgress'\)\} \$\{book\.found\} \/ \$\{book\.total\}/);
   assert.match(main, /t\('puzzleComplete'\)/);
+  assert.match(main, /st\.catBoard \? `\$\{name\} · \$\{t\('catBoardLabel'\)\}`/);
   for (let language = 0; language < 12; language++) {
     for (const key of ['share', 'shareCopied', 'shareFailed']) {
       const value = translate(language, key);

@@ -52,14 +52,14 @@ with sync_playwright() as p:
       const t = document.querySelector('#tray');
       const tile = t.querySelector('.piece');
       const rect = t.getBoundingClientRect();
-      const x = rect.left + 20, y = rect.top + 30;
+      const x = rect.left + 20, y = rect.bottom - 30;
       const opts = (cy) => ({pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0,
                             clientX: x, clientY: cy, bubbles: true, cancelable: true});
       tile.dispatchEvent(new PointerEvent('pointerdown', opts(y)));
-      for (const dy of [-10, -24, -40, -58, -80, -110]) tile.dispatchEvent(new PointerEvent('pointermove', opts(y + dy)));
+      for (const dy of [-10, -30, -60, -100]) tile.dispatchEvent(new PointerEvent('pointermove', opts(y + dy)));
       const after = {top: t.scrollTop, ghost: Boolean(document.querySelector('.drag-ghost')),
                      programmatic: t.scrollTop > 0};
-      tile.dispatchEvent(new PointerEvent('pointerup', opts(y - 110)));
+      tile.dispatchEvent(new PointerEvent('pointerup', opts(y - 100)));
       return after;
     }""")
     results["tray_swipe"] = drag
