@@ -39,7 +39,7 @@ const shots = (name) => path.join(OUT, `buzz-puzzle-final-${name}.png`);
 
   // ---------------------------------------------------------------- home
   assert(await page.locator('.hero h1').isVisible(), 'home hero');
-  assert((await page.locator('.hero-actions .btn').count()) === 2, 'hero has continue and practice');
+  assert((await page.locator('.hero-actions .btn').count()) === 3, 'hero has continue, practice and share');
   assert((await page.locator('.tile').count()) === 11, 'eleven tiles');
   assert((await page.locator('nav button').count()) === 4, 'four tabs');
   await page.screenshot({ path: shots('home') });
@@ -147,7 +147,7 @@ const shots = (name) => path.join(OUT, `buzz-puzzle-final-${name}.png`);
   await page.waitForTimeout(1300);
   assert(await page.locator('#celebrate').isVisible(), 'celebrate dialog');
   await page.screenshot({ path: shots('finish') });
-  await page.locator('#celebrate .btn').last().click();
+  await page.locator('#celebrate .row .btn').first().click();
   await page.waitForTimeout(300);
 
   // --------------------------------------------------------------- park
@@ -191,7 +191,8 @@ const shots = (name) => path.join(OUT, `buzz-puzzle-final-${name}.png`);
   // --------------------------------------------------------------- book
   await page.evaluate(() => window.__e2e.open('book'));
   await page.waitForTimeout(700);
-  assert((await page.locator('.book-item').count()) === 130, '130 book entries');
+  assert((await page.locator('.book-item').count()) === 24, 'the book opens with 24 of the 130 entries');
+  assert((await page.locator('.portrait-pages span').last().innerText()) === '1 / 6', 'the book is paged 1 / 6');
   await page.screenshot({ path: shots('book') });
   await page.evaluate(() => window.__e2e.open('book-cat', 'tiger'));
   await page.waitForTimeout(500);
@@ -241,7 +242,7 @@ const shots = (name) => path.join(OUT, `buzz-puzzle-final-${name}.png`);
   await page.waitForTimeout(1200);
   const solvedPent = await page.evaluate(() => JSON.parse(localStorage.getItem('buzzpuzzle.v2')).solutions['pent-10x6'].length);
   assert(solvedPent === 1, 'pentomino solution recorded');
-  await page.locator('#celebrate .btn').last().click();
+  await page.locator('#celebrate .row .btn').first().click();
   await page.waitForTimeout(300);
 
   // a cat-shaped board
@@ -256,7 +257,7 @@ const shots = (name) => path.join(OUT, `buzz-puzzle-final-${name}.png`);
   await page.waitForTimeout(1200);
   assert(await page.locator('#celebrate').isVisible(), 'cat board celebrate');
   await page.screenshot({ path: shots('pent-cat-finish') });
-  await page.locator('#celebrate .btn').last().click();
+  await page.locator('#celebrate .row .btn').first().click();
 
   // --------------------------------------------------------------- quiz
   await page.evaluate(() => window.__e2e.open('quiz'));

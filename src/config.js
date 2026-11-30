@@ -5,7 +5,7 @@ export const CONFIG = Object.freeze({
   appNameEn: 'PENTO CATS',
   bundleId: 'jp.signlink.BuzzPuzzle',
   version: '1.0.0',
-  build: 7,
+  build: 8,
   repo: 'signlinkjp/signlinkjp-buzz-puzzle-game',
   contact: 't.maks.ts@gmail.com',
   iap: {

@@ -9,7 +9,7 @@ import * as Game from './core/game.js';
 import { rotate, flip, valid, occupancy, solved, canonicalSolution, normalize } from './core/engine.js';
 import * as Progress from './core/progress.js';
 import { portraitFor, earnedPortraits } from '../data/portraits.js';
-import { attachPortrait, openPortrait, portraitText, portraitURL } from './render/portraits.js';
+import { attachPortrait, attachSpeciesPhoto, openPortrait, portraitText, portraitURL, speciesPortrait } from './render/portraits.js';
 import { drawBreedIcon } from './render/breed-icons.js';
 import { drawSprite, drawBoardSprite, drawBoard, drawTrayPiece, drawPiece, cellInk, usesPieceInk } from './render/art.js';
 
@@ -234,7 +234,7 @@ function renderHome() {
   art.append(canvas);
   hero.append(text, art);
   app.append(hero);
-  requestAnimationFrame(() => drawBreedIcon(canvas, last?.species || 'mike', { padding: 6, fallback: last }));
+  requestAnimationFrame(() => catPhoto(canvas, last?.species || 'mike', { thumbnail: false, label: lastBreed ? breedName(lastBreed) : '' }));
 
   const mini = el('div', { class: 'mini-progress' });
   const chip1 = el('div', { class: 'chip' });
@@ -307,14 +307,14 @@ function renderPlay(arg) {
     if (prog.done === prog.total && prog.total) card.append(el('span', { class: 'check' }, '✓'));
     card.addEventListener('click', () => { Audio.ui(); show('play-cat', breed.species); });
     grid.append(card);
-    canvases.push([canvas, Progress.breedStages(breed.species).find(s => s.pose === 0) || Progress.breedStages(breed.species)[0], locked]);
+    canvases.push([canvas, breed.species, locked, breedName(breed)]);
   }
   const controls = el('div', { class: 'row portrait-pages' });
   controls.append(el('button', { class: 'btn soft', type: 'button', onclick: () => show('play', {kind, index: batch.page - 1}) }, `‹ ${t('back')}`), el('span', {'aria-live':'polite'}, `${batch.page+1} / ${batch.pages}`), el('button', { class: 'btn soft', type: 'button', onclick: () => show('play', {kind, index: batch.page + 1}) }, `${t('next')} ›`));
   controls.firstChild.disabled = batch.page === 0;
   controls.lastChild.disabled = batch.page + 1 === batch.pages;
   if (batch.pages > 1) app.append(controls);
-  requestAnimationFrame(() => { for (const [cv, st, locked] of canvases) if (cv.isConnected && st) drawBreedIcon(cv, st.species, { locked, padding: 3, fallback: st }); });
+  requestAnimationFrame(() => { for (const [cv, species, locked, label] of canvases) if (cv.isConnected) catPhoto(cv, species, { thumbnail: true, label, locked }); });
 }
 
 function renderPlayCat(species) {
@@ -326,6 +326,9 @@ function renderPlayCat(species) {
   const canvas = el('canvas', { 'aria-hidden': 'true' });
   art.append(canvas);
   info.append(art);
+  // The breed introduction opens with its real photo, not a drawing.
+  requestAnimationFrame(() => { if (canvas.isConnected) catPhoto(canvas, species, { thumbnail: false, label: breedName(breed) }); });
+  if (speciesPortrait(species)) art.append(portraitButton(catPhotoStage(species), breedName(breed)));
   info.append(el('h2', {}, breedName(breed)));
   info.append(el('p', { class: 'sub' }, `${flagBadge(breed)} ${lang() === 0 ? breed.country[0] : breed.country[1]} · ${lang() === 0 ? breed.size[0] : breed.size[1]}`));
   info.append(el('p', {}, lang() === 0 ? breed.history[0] : breed.history[1]));
@@ -334,7 +337,7 @@ function renderPlayCat(species) {
   app.append(el('div', { class: 'section-head' }, el('h2', {}, t('choosePose')), el('span', {}, `${breedProgress(species).done} / ${breedProgress(species).total}`)));
   const list = el('div', { class: 'list' });
   app.append(list);
-  // Identification art is separate from the earned photo and from playable geometry.
+  // The pose list keeps the playable geometry; the identity picture above is the photo.
   const stages = Progress.breedStages(species);
   for (const st of stages) {
     const cleared = Boolean(save.clears[st.id]);
@@ -352,7 +355,6 @@ function renderPlayCat(species) {
     });
     list.append(btn);
   }
-  requestAnimationFrame(() => { if (canvas.isConnected) drawBreedIcon(canvas, species, { padding: 6 }); });
 }
 
 /* ---------------------------------------------------------------- game */
@@ -1047,8 +1049,21 @@ function celebrate(isNew = false) {
 function portraitLabel(st) {
   return `${breedName(breedOf.get(st.species)) || speciesName(speciesOf.get(st.species))} · ${poseName(st.pose)}`;
 }
-function portraitButton(st) {
-  return el('button', { type: 'button', class: 'btn soft portrait-open', onclick: () => openPortrait(st, lang(), portraitLabel(st)) }, portraitText(lang())[0]);
+function portraitButton(st, label = portraitLabel(st)) {
+  return el('button', { type: 'button', class: 'btn soft portrait-open', onclick: () => openPortrait(st, lang(), label) }, portraitText(lang())[0]);
+}
+
+// The encyclopedia and every cat list show the real photo of all 130 cats.
+// The preview picture is public, so an unfound cat keeps its "？？？" name,
+// rarity line and dimmed card — only the drawing is replaced by its photo.
+function catPhotoStage(species) {
+  return { id: `${species}-0`, species, pose: 0 };
+}
+function catPhoto(canvas, species, { thumbnail = true, label = '', locked = false } = {}) {
+  const fallback = () => { if (canvas.isConnected) drawBreedIcon(canvas, species, { locked, padding: 4 }); };
+  const mounted = attachSpeciesPhoto(canvas, species, { thumbnail, label, onError: fallback });
+  if (!mounted) requestAnimationFrame(fallback);
+  return mounted;
 }
 function earnedPortraitGrid(stages, parent) {
   const earned = earnedPortraits(stages, save);
@@ -1144,7 +1159,7 @@ function renderBook(arg) {
   }
   requestAnimationFrame(() => {
     for (const [canvas, sp, locked] of pending) {
-      drawBreedIcon(canvas, sp.id, { locked, padding: 4 });
+      catPhoto(canvas, sp.id, { thumbnail: true, label: locked ? '？？？' : speciesName(sp), locked });
     }
   });
 }
@@ -1152,8 +1167,9 @@ function renderBook(arg) {
 function renderBookCat(species) {
   const sp = speciesOf.get(species);
   if (!sp) return show('book');
-  header(speciesName(sp), 'book', t('catBook'));
   const known = Progress.bookEntryVisible(sp, save);
+  // An unfound cat stays "？？？" in the top bar too, like its card and body.
+  header(known ? speciesName(sp) : '？？？', 'book', t('catBook'));
   const sheet = el('section', { class: 'detail' });
   const art = el('div', { class: 'art' });
   const canvas = el('canvas', { 'aria-hidden': 'true' });
@@ -1161,10 +1177,11 @@ function renderBookCat(species) {
   sheet.append(art);
   sheet.append(el('h2', {}, known ? speciesName(sp) : '？？？'));
   sheet.append(el('p', { class: 'sub' }, `${sp.family === 'big' ? L('大型ネコ科', 'Big cat') : L('家猫', 'House cat')} · ${'★'.repeat(sp.rarity)}`));
-  const earned = earnedPortraits(Progress.breedStages(sp.id), save);
-  requestAnimationFrame(() => drawBreedIcon(canvas, sp.id, { locked: !known, padding: 4 }));
-  if (known && earned.length) {
-    art.append(portraitButton(earned[0]));
+  // The encyclopedia picture is the cat's real photo, public for all 130 cats
+  // like the dog book; it opens the full-screen viewer with the ×2 zoom.
+  requestAnimationFrame(() => catPhoto(canvas, sp.id, { thumbnail: false, label: known ? speciesName(sp) : '？？？', locked: !known }));
+  if (speciesPortrait(sp.id)) {
+    art.append(portraitButton(catPhotoStage(sp.id), known ? speciesName(sp) : '？？？'));
     art.append(el('p', { class: 'portrait-meta' }, portraitText(lang())[1]));
   }
   if (known) {
@@ -1202,7 +1219,7 @@ function renderBookCat(species) {
     sheet.append(go);
   }
   app.append(sheet);
-  if (known) earnedPortraitGrid(Progress.breedStages(sp.id), app);
+  // No duplicate gallery here: a species has one photo, already shown above.
 }
 
 /* ---------------------------------------------------------- collection */
@@ -1258,10 +1275,10 @@ function renderCollection() {
       card.append(canvas, el('strong', {}, parkName(save, breed.species) || breedName(breed)), el('small', {}, poseName(chosen.pose)));
       card.addEventListener('click', () => show('book-cat', breed.species));
       favGrid.append(card);
-      pendingFav.push([canvas, chosen]);
+      pendingFav.push([canvas, chosen, parkName(save, breed.species) || breedName(breed)]);
     }
     requestAnimationFrame(() => {
-      for (const [canvas, st] of pendingFav) drawBreedIcon(canvas, st.species, { padding: 3 });
+      for (const [canvas, st, label] of pendingFav) catPhoto(canvas, st.species, { thumbnail: true, label });
     });
   } else {
     app.append(el('p', { class: 'muted note' }, t('favoritesHint')));
@@ -1288,7 +1305,7 @@ function renderCollection() {
     card.append(el('small', {}, `${prog.done} / ${prog.total}`));
     card.addEventListener('click', () => show('book-cat', breed.species));
     grid.append(card);
-    pending.push([canvas, Progress.breedStages(breed.species).find(s => save.clears[s.id]) || Progress.breedStages(breed.species)[0], false]);
+    pending.push([canvas, Progress.breedStages(breed.species).find(s => save.clears[s.id]) || Progress.breedStages(breed.species)[0], breedName(breed)]);
   }
   if (!cleared.length) {
     const empty = el('div', { class: 'park-empty' });
@@ -1299,7 +1316,7 @@ function renderCollection() {
     app.append(empty);
   }
   requestAnimationFrame(() => {
-    for (const [canvas, st] of pending) if (st) drawBreedIcon(canvas, st.species, { padding: 3 });
+    for (const [canvas, st, label] of pending) if (st) catPhoto(canvas, st.species, { thumbnail: true, label });
   });
 }
 
@@ -1625,7 +1642,7 @@ function renderMapRegion(id) {
   }
   requestAnimationFrame(() => {
     for (const [canvas, sp, locked] of pending) {
-      drawBreedIcon(canvas, sp.id, { locked, padding: 4 });
+      catPhoto(canvas, sp.id, { thumbnail: true, label: locked ? '？？？' : speciesName(sp), locked });
     }
   });
 }
@@ -1653,10 +1670,10 @@ function renderChallenge() {
       startStage(st);
     });
     grid.append(card);
-    pending.push([canvas, st, locked]);
+    pending.push([canvas, st, locked, breedName(breed)]);
   }
   requestAnimationFrame(() => {
-    for (const [canvas, st, locked] of pending) drawBreedIcon(canvas, st.species, { locked, padding: 4, fallback: st });
+    for (const [canvas, st, locked, label] of pending) catPhoto(canvas, st.species, { thumbnail: true, label, locked });
   });
 
   app.append(el('div', { class: 'section-head' }, el('h2', {}, t('challengeBoards')),
@@ -1790,7 +1807,7 @@ function renderDaily() {
   const breed = breedOf.get(st.species);
   sheet.append(el('h2', {}, `${breedName(breed)} · ${poseName(st.pose)}`));
   sheet.append(el('p', { class: 'sub' }, `${daily.key} · ${st.solution.length} ${t('piecesCount')}`));
-  requestAnimationFrame(() => drawBreedIcon(canvas, st.species, { padding: 4, pose: st.pose, fallback: st }));
+  requestAnimationFrame(() => catPhoto(canvas, st.species, { thumbnail: false, label: breedName(breed) }));
   const go = el('button', { type: 'button', class: 'btn coral', style: 'width:100%;margin-top:8px' }, daily.done ? t('replay') : t('dailyPlay'));
   go.addEventListener('click', () => startStage(st));
   sheet.append(go);

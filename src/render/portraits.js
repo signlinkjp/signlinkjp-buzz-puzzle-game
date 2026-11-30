@@ -19,10 +19,15 @@ const TEXT = [
 ];
 export const portraitText = lang => TEXT[lang] || TEXT[1];
 
-export function attachPortrait(canvas, stage, { thumbnail = false, label = '', padding = 4 } = {}) {
-  const p = portraitFor(stage);
-  requestAnimationFrame(() => { if (canvas.isConnected) drawSprite(canvas, stage, { padding }); });
-  if (!p) return false;
+// The encyclopedia shows every cat as its photo, whether or not the cat has
+// been found yet, so the identity picture can be looked up by species alone.
+export const speciesPortrait = (species) => portraitFor({ id: `${species}-0`, species, pose: 0 });
+export const speciesPhotoURL = (species, thumbnail = false) => {
+  const p = speciesPortrait(species);
+  return p ? portraitURL(p, thumbnail) : null;
+};
+
+function mountPhoto(canvas, photo, { thumbnail = false, label = '', onError = null } = {}) {
   const frame = document.createElement('div');
   frame.className = 'portrait-frame';
   canvas.replaceWith(frame);
@@ -33,10 +38,25 @@ export function attachPortrait(canvas, stage, { thumbnail = false, label = '', p
   img.decoding = 'async';
   if (thumbnail) img.loading = 'lazy';
   img.addEventListener('load', () => { frame.classList.add('ready'); canvas.setAttribute('aria-hidden', 'true'); }, { once: true });
-  img.addEventListener('error', () => { img.remove(); frame.classList.remove('ready'); }, { once: true });
+  img.addEventListener('error', () => { img.remove(); frame.classList.remove('ready'); if (onError) onError(); }, { once: true });
   frame.append(img);
-  img.src = portraitURL(p, thumbnail);
+  img.src = portraitURL(photo, thumbnail);
   return true;
+}
+
+export function attachPortrait(canvas, stage, { thumbnail = false, label = '', padding = 4 } = {}) {
+  const p = portraitFor(stage);
+  requestAnimationFrame(() => { if (canvas.isConnected) drawSprite(canvas, stage, { padding }); });
+  if (!p) return false;
+  return mountPhoto(canvas, p, { thumbnail, label });
+}
+
+// Every cat card and book entry uses the real photo; the vector art is only
+// drawn after the photo fails to load, through onError.
+export function attachSpeciesPhoto(canvas, species, { thumbnail = true, label = '', onError = null } = {}) {
+  const p = speciesPortrait(species);
+  if (!p) return false;
+  return mountPhoto(canvas, p, { thumbnail, label, onError });
 }
 
 export function openPortrait(stage, lang, label) {

@@ -22,7 +22,10 @@ const assert = require('node:assert/strict');
   await page.locator('.portrait-viewer').waitFor({state:'detached'});
   await page.locator('#celebrate .btn.primary').click();
   await page.locator('.detail .portrait-frame.ready').waitFor();
-  await page.locator('.portrait-grid .portrait-frame.ready').waitFor();
+  // Build 8: the book detail shows the real photo itself (no duplicate gallery)
+  // and can enlarge it, while the collection keeps the earned photo grid.
+  assert.equal(await page.locator('.detail .portrait-open').count(),1);
+  assert.equal(await page.locator('.detail .portrait-grid').count(),0);
   await page.evaluate(()=>window.__e2e.open('collection'));
   await page.locator('.portrait-grid .portrait-frame.ready').waitFor();
   await page.locator('.portrait-grid button').click();

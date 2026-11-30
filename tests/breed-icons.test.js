@@ -36,11 +36,13 @@ test('recognizable breed traits are explicit, not just palette swaps',()=>{
   assert.equal(p('tiger').pattern,'tiger');assert.equal(p('clouded_leopard').pattern,'cloud');
   assert.notEqual(iconSVG('jaguar'),iconSVG('leopard'));
 });
-test('identity screens use model art, earned photos and the playable board retain separate renderers',()=>{
+test('identity screens show the real photo, while earned photos and the playable board keep their renderers',()=>{
   const s=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
-  for(const [start,end] of [['renderPlay(arg)','renderPlayCat(species)'],['renderPlayCat(species)','startStage(st, options'],['renderBookCat(species)','renderCollection()']]){
-    const section=s.slice(s.indexOf('function '+start),s.indexOf('function '+end));assert.match(section,/drawBreedIcon\(/);
+  for(const [start,end] of [['renderPlay(arg)','renderPlayCat(species)'],['renderPlayCat(species)','startStage(st, options'],['renderBook(arg)','renderBookCat(species)'],['renderBookCat(species)','renderCollection()']]){
+    const section=s.slice(s.indexOf('function '+start),s.indexOf('function '+end));assert.match(section,/catPhoto\(/);assert.doesNotMatch(section,/drawBreedIcon\(/);
   }
+  // Vector art is only the fallback behind a photo that failed to load.
+  assert.match(s,/function catPhoto\(/);assert.match(s,/drawBreedIcon\(canvas, species, \{ locked, padding: 4 \}\)/);
   assert.match(s,/attachPortrait\(canvas, completedStage,/);
   assert.match(s,/attachPortrait\(canvas, st, \{ thumbnail: true/);
   assert.match(s,/drawBoard\(/);

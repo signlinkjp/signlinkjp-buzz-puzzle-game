@@ -18,7 +18,7 @@ test('settings has its own scrollable viewport and restores scroll on settings r
   assert.match(js,/const scrollTop = next === page && arg === pageArg && next !== 'game' \? app\.scrollTop : settingsScroll/);
   assert.match(js,/app\.scrollTop = scrollTop;/);
 });
-test('species introduction uses identity artwork, preserves the compact earned photo, and never grants an unlock', async () => {
+test('species introduction opens with the real photo, preserves the compact image, and never grants an unlock', async () => {
   const mike = breedStages('mike').find(s => s.pose === 0);
   const p = portraitFor(mike);
   assert.ok(p);
@@ -26,7 +26,9 @@ test('species introduction uses identity artwork, preserves the compact earned p
   assert.ok(bytes.length < 20000);
   const src = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
   const screen = src.slice(src.indexOf('function renderPlayCat('),src.indexOf('function startStage('));
-  assert.match(screen,/drawBreedIcon\(canvas, species,/);
+  assert.match(screen,/catPhoto\(canvas, species,/);
+  assert.match(screen,/portraitButton\(catPhotoStage\(species\)/);
+  assert.doesNotMatch(screen,/drawBreedIcon\(/);
   assert.doesNotMatch(screen,/attachPortrait\(/);
   assert.doesNotMatch(screen,/save\.clears\[[^\]]+\]\s*=/);
 });

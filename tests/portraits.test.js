@@ -84,3 +84,30 @@ test('the portrait inventory documents one implemented photo per cat', () => {
   assert.deepEqual(inventory.filter(x=>x.status==='implemented').map(x=>x.stage).sort(),Object.keys(PORTRAITS).sort());
   assert.deepEqual(inventory.filter(x=>x.status==='implemented').map(x=>x.pose).sort((a,b)=>a-b), Array(130).fill(0));
 });
+
+test('the encyclopedia shows every species photo before a stage is cleared', async () => {
+  const { attachSpeciesPhoto, speciesPhotoURL } = await import('../src/render/portraits.js');
+  for (const sp of SPECIES) assert.ok(speciesPhotoURL(sp.id, true).endsWith(`/${sp.id}-0-thumb.webp`), sp.id);
+  assert.equal(speciesPhotoURL('missing', true), null);
+  class Node {
+    constructor(tag){this.tag=tag;this.children=[];this.events={};this.attrs={};this.classes=new Set();this.classList={add:x=>this.classes.add(x),remove:x=>this.classes.delete(x)};this.isConnected=true;}
+    append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n);}}
+    replaceWith(n){const parent=this.parent;parent.children[parent.children.indexOf(this)]=n;n.parent=parent;this.parent=null;}
+    addEventListener(type,fn){this.events[type]=fn;}
+    setAttribute(k,v){this.attrs[k]=v;}
+    remove(){this.parent.children=this.parent.children.filter(n=>n!==this);}
+  }
+  const oldDoc=globalThis.document;
+  globalThis.document={createElement:tag=>new Node(tag)};
+  try {
+    const host=new Node('div'), canvas=new Node('canvas');host.append(canvas);
+    assert.equal(attachSpeciesPhoto(canvas,'mike'),true);
+    const frame=host.children[0], img=frame.children[1];
+    assert.equal(frame.children[0],canvas);
+    assert.ok(img.src.endsWith('/mike-0-thumb.webp'));
+    let failed=false;
+    const other=new Node('canvas');host.append(other);
+    assert.equal(attachSpeciesPhoto(other,'missing',{onError:()=>{failed=true;}}),false);
+    assert.equal(host.children[1],other);assert.equal(failed,false);
+  } finally { globalThis.document=oldDoc; }
+});
