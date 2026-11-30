@@ -1,4 +1,4 @@
-"""Build every shipped data file for バズるパズル.
+"""Build every shipped data file for PENTO CATS.
 
   python3 gen/build_data.py
 

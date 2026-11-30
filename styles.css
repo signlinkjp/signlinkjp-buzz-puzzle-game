@@ -179,7 +179,15 @@ body.playing nav { display: none; }
 .tray { display: flex; overflow-x: auto; gap: 6px; padding: 5px; min-height: 68px; border-radius: 14px; background: #f4ead8; overscroll-behavior-x: contain; }
 /* No size/layout changes while dragging: only a visual return target. */
 .tray.return-target, .traybar.return-target { outline: 2px solid #7654b3; outline-offset: -2px; background: #eee5ff; border-radius: 14px; }
-.tray.expanded { display: grid; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); max-height: 178px; overflow: auto; }
+.tray.expanded {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+  max-height: min(40dvh, 280px); overflow-y: auto; overflow-x: hidden;
+  -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  /* The pieces keep touch-action: none for drag-out; main.js turns a vertical
+     swipe that stays inside this expanded tray into a scroll, so the list can
+     always be read to the bottom on iOS WebKit. */
+}
+.tray.expanded .piece { flex: none; }
 .piece { position: relative; flex: 0 0 70px; min-height: 62px; padding: 0; border-radius: 12px; background: #fffcf4; border: 1px solid #ecdcc2; touch-action: none; }
 .piece canvas { width: 62px; height: 46px; display: block; margin: auto; }
 .piece small { position: absolute; right: 4px; bottom: 1px; font-size: .58rem; color: var(--ink-soft); }
@@ -249,6 +257,7 @@ body.playing nav { display: none; }
 /* -------------------------------------------------------------- quiz */
 .quiz-card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 15px; }
 .quiz-card canvas { width: min(190px, 60%); height: 130px; margin: 2px auto 6px; display: block; }
+.quiz-card .quiz-photo { width: min(230px, 66%); aspect-ratio: 1 / 1; object-fit: cover; margin: 4px auto 8px; display: block; border-radius: 18px; border: 1px solid #ecd9b8; background: #fff3d8; }
 .quiz-options { display: grid; gap: 8px; margin-top: 10px; }
 .quiz-options button { padding: 10px 12px; border-radius: 13px; border: 1px solid var(--line); background: #fffaf0; text-align: left; font-weight: 800; }
 .quiz-options button.correct { background: var(--green-soft); border-color: #9cc9a4; }
@@ -476,3 +485,8 @@ body:not(.playing) > main { padding-bottom: calc(96px + env(safe-area-inset-bott
 body.playing > main { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
 body > nav { flex: 0 0 auto; }
 dialog { max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+
+/* ------------------------------------------------------------- share */
+.btn.share { gap: 6px; }
+.hero-actions .btn.share { background: rgba(255, 255, 255, .72); }
+dialog .btn.share { width: 100%; margin-top: 8px; }

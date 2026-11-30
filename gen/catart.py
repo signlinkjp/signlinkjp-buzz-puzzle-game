@@ -1,4 +1,4 @@
-"""Smooth, cute cats for バズるパズル.
+"""Smooth, cute cats for PENTO CATS.
 
 The cat is drawn as a stack of continuous shapes in a 16 x 12 unit canvas
 (ellipses, capsules, polygons and tapered paths).  From one painting we

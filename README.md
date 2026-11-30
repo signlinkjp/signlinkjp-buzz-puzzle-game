@@ -1,8 +1,8 @@
-# バズるパズル / Nekomino: Cat Puzzle
+# PENTO CATS / PENTO CATS
 
 ねこを組み立てる、ピクセル×猫図鑑パズル。
 高精細ピクセル猫のシルエットを、毛柄入りのブロックピースで埋めていく iOS アプリ
-（Bundle ID `jp.signlink.BuzzPuzzle` / v1.0.0 Build 6）です。
+（Bundle ID `jp.signlink.BuzzPuzzle` / v1.0.0 Build 7）です。
 `DogPuzzleWorld v0.4.0` の描画方式（連続座標で描いた絵から「高精細イラスト用ドット」と
 「毛柄入りの盤面セル」を同時に生成する `art()`）を取り込み、**全130種×5ポーズ（650面）＋
 ペントミノ15面**、無料20種・PRO110種、1種1枚の写真という構成に刷新しました。猫の絵は `gen/catart.py` が 16×12 の連続座標に楕円・カプセル・
@@ -14,7 +14,7 @@
 - TestFlight ワークフロー: [docs/ios-testflight.yml](docs/ios-testflight.yml)
 - Build 4 の変更点: [docs/build-4-changes.md](docs/build-4-changes.md)
 - Build 5 の変更点: [docs/build-5-changes.md](docs/build-5-changes.md)
-- Build 6 の変更点: [docs/build-6-changes.md](docs/build-6-changes.md)
+- Build 7 の変更点: [docs/build-8-changes.md](docs/build-8-changes.md)
 - v1.1 カタログ再構成（130種×5ポーズ・無料20種）: [docs/build-7-changes.md](docs/build-7-changes.md)
 
 ## あそび
@@ -141,9 +141,9 @@ python3 gen/build_data.py
 ## iOS
 
 ```
-ios/App/App.xcodeproj        Xcode プロジェクト（Build 6 / MARKETING_VERSION 1.0.0）
+ios/App/App.xcodeproj        Xcode プロジェクト（Build 7 / MARKETING_VERSION 1.0.0）
 ios/App/App/AppDelegate.swift  StoreKit 2 プラグイン（jp.signlink.BuzzPuzzle.pro）と BuzzAudio
-ios/App/App/Info.plist       CFBundleDisplayName = バズるパズル / 12言語 / 縦固定 / 非該当暗号
+ios/App/App/Info.plist       CFBundleDisplayName = PENTO CATS / 12言語 / 縦固定 / 非該当暗号
 ios/App/CapApp-SPM           Capacitor 8.6.2（Swift Package）
 assets/icon-1024.png         1024×1024 RGB（アルファなし）
 ```

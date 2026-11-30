@@ -1,5 +1,5 @@
 import { collectionPage } from './core/collection-pages.js';
-/** バズるパズル — screens, input and progress. */
+/** PENTO CATS — screens, input and progress. */
 import { CONFIG } from './config.js';
 import * as Store from './storage.js';
 import { translate, LANGUAGES, LANGUAGE_NAMES, LANGUAGE_TAGS } from './i18n.js';
@@ -9,7 +9,7 @@ import * as Game from './core/game.js';
 import { rotate, flip, valid, occupancy, solved, canonicalSolution, normalize } from './core/engine.js';
 import * as Progress from './core/progress.js';
 import { portraitFor, earnedPortraits } from '../data/portraits.js';
-import { attachPortrait, openPortrait, portraitText } from './render/portraits.js';
+import { attachPortrait, openPortrait, portraitText, portraitURL } from './render/portraits.js';
 import { drawBreedIcon } from './render/breed-icons.js';
 import { drawSprite, drawBoardSprite, drawBoard, drawTrayPiece, drawPiece, cellInk, usesPieceInk } from './render/art.js';
 
@@ -227,6 +227,7 @@ function renderHome() {
   });
   const row = el('div', { class: 'hero-actions' });
   row.append(resume, practice);
+  shareButton(shareHomeText(stats, book), row);
   text.append(caption, row);
   const art = el('div', { class: 'hero-art' });
   const canvas = el('canvas', { 'aria-hidden': 'true' });
@@ -542,6 +543,7 @@ function renderTray() {
   const tray = $('#tray');
   if (!tray) return;
   const scroll = tray.scrollLeft;
+  const scrollTop = tray.scrollTop;
   tray.replaceChildren();
   for (const [i, piece] of Game.trayEntries(game)) {
     const tile = el('button', {
@@ -558,7 +560,8 @@ function renderTray() {
       if (!game || !event.isPrimary || event.button !== 0) return;
       selectPiece(i);
       try { tile.setPointerCapture(event.pointerId); } catch { /* synthetic pointer */ }
-      game.drag = { id: event.pointerId, index: i, start: [event.clientX, event.clientY], fromTray: true, startScroll: tray.scrollLeft };
+      game.drag = { id: event.pointerId, index: i, start: [event.clientX, event.clientY], fromTray: true,
+        startScroll: tray.scrollLeft, startScrollTop: tray.scrollTop };
     });
     tile.addEventListener('click', (event) => { if (event.detail === 0) selectPiece(i); });
     tile.addEventListener('pointermove', dragMove);
@@ -568,6 +571,7 @@ function renderTray() {
     tray.append(tile);
   }
   tray.scrollLeft = scroll;
+  tray.scrollTop = scrollTop;
   previewPiece();
 }
 
@@ -706,11 +710,25 @@ function dragMove(event) {
   const dx = event.clientX - drag.start[0], dy = event.clientY - drag.start[1];
   if (!drag.active && !drag.scrolling && Math.hypot(dx, dy) < 6) return;
   const tray = $('#tray');
-  if (!drag.active && drag.fromTray && event.pointerType === 'touch' && tray &&
-      tray.scrollWidth > tray.clientWidth && (drag.scrolling || Math.abs(dx) > Math.abs(dy) * 1.6)) {
-    drag.scrolling = true;
-    tray.scrollLeft = drag.startScroll - dx;
-    return;
+  if (!drag.active && drag.fromTray && event.pointerType === 'touch' && tray) {
+    const rect = tray.getBoundingClientRect?.();
+    const insideTray = Boolean(rect) && event.clientY >= rect.top - 6 && event.clientY <= rect.bottom + 6;
+    const canScrollY = Boolean(tray.classList?.contains?.('expanded')) && tray.scrollHeight > tray.clientHeight + 1;
+    // Expanded tray: a vertical swipe that stays on the list scrolls it. Once
+    // the finger leaves the tray (towards the board) the piece drag takes over.
+    if (canScrollY && insideTray && Math.abs(dy) >= Math.abs(dx)) {
+      if (drag.scrolling !== 'y') { drag.scrolling = 'y'; drag.startScrollTop = tray.scrollTop; }
+      tray.scrollTop = drag.startScrollTop - dy;
+      drag.scrolled = true;
+      return;
+    }
+    if (drag.scrolling === 'y' && !insideTray) drag.scrolling = false;
+    if (tray.scrollWidth > tray.clientWidth && (drag.scrolling === 'x' || Math.abs(dx) > Math.abs(dy) * 1.6)) {
+      if (drag.scrolling !== 'x') { drag.scrolling = 'x'; drag.startScroll = tray.scrollLeft; }
+      tray.scrollLeft = drag.startScroll - dx;
+      drag.scrolled = true;
+      return;
+    }
   }
   drag.active = true;
   drag.latest = { clientX: event.clientX, clientY: event.clientY, pointerType: event.pointerType };
@@ -1016,6 +1034,7 @@ function celebrate(isNew = false) {
   });
   row.append(next);
   dialog.append(row);
+  shareButton(shareResultText(stage), dialog, 'btn soft share');
   if (portraitFor(stage)) dialog.append(portraitButton(stage));
   if (noHint) {
     const best = save.records?.[stage.id];
@@ -1778,6 +1797,63 @@ function renderDaily() {
   app.append(sheet);
 }
 
+/* ------------------------------------------------------------- sharing */
+// Web Share where the device has it (iOS Safari / WKWebView), clipboard copy
+// everywhere else, so the button never ends in a dead tap.
+async function copyToClipboard(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* fall through to the old copy path */ }
+  try {
+    const area = el('textarea', { readonly: '', 'aria-hidden': 'true' });
+    area.value = text;
+    area.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function shareButton(text, parent, cls = 'btn soft share') {
+  const node = el('button', { type: 'button', class: cls }, `↗ ${t('share')}`);
+  node.addEventListener('click', async () => {
+    Audio.ui();
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: t('appTitle'), text });
+        return;
+      } catch (error) {
+        if (error && (error.name === 'AbortError' || error.name === 'NotAllowedError')) return;
+      }
+    }
+    toast(await copyToClipboard(text) ? t('shareCopied') : t('shareFailed'));
+  });
+  parent?.append(node);
+  return node;
+}
+
+function shareHomeText(stats, book) {
+  return [
+    t('appTitle'),
+    t('catsAndPoses'),
+    `${t('bookProgress')} ${book.found} / ${book.total} · ${t('stagesCleared')} ${stats.cleared} / ${stats.total}`,
+  ].join('\n');
+}
+
+function shareResultText(st) {
+  const line = st.challenge && /×/.test(st.challenge)
+    ? `${st.challenge} · ${t('solutionsFound')} ${save.solutions[st.id]?.length || 0}`
+    : `${breedName(breedOf.get(st.species))} · ${poseName(st.pose)}`;
+  return [t('appTitle'), line, t('puzzleComplete')].join('\n');
+}
+
 /* ---------------------------------------------------------------- quiz */
 function renderQuiz() {
   header(t('quizTitle'), 'home');
@@ -1805,12 +1881,21 @@ function renderQuiz() {
   const q = Progress.quizQuestion(save, quizIndex, lang(), quizTier);
   const card = el('div', { class: 'quiz-card' });
   card.append(el('h2', {}, t(q.question)));
-  const canvas = el('canvas', { 'aria-hidden': 'true' });
-  card.append(canvas);
   const sp = q.species;
   const showPicture = ['quizName', 'quizSilhouette', 'quizOrigin', 'quizTrait', 'quizFamily', 'quizRegion', 'quizRarity', 'quizFlag'].includes(q.variant);
   if (showPicture) {
-    requestAnimationFrame(() => drawBreedIcon(canvas, sp.id, { locked: q.silhouette, padding: 4 }));
+    // The question is always asked from the species' real photo (the same
+    // 130-photo catalogue the book and the collection use), never a drawing.
+    const photo = portraitFor({ id: `${sp.id}-0`, species: sp.id, pose: 0 });
+    if (photo) {
+      const img = el('img', { class: 'quiz-photo', alt: '', decoding: 'async' });
+      img.src = portraitURL(photo);
+      card.append(img);
+    } else {
+      const canvas = el('canvas', { 'aria-hidden': 'true' });
+      card.append(canvas);
+      requestAnimationFrame(() => drawBreedIcon(canvas, sp.id, { padding: 4 }));
+    }
   }
   if (q.reveal) card.append(el('p', { class: 'muted' }, speciesName(sp)));
   const label = (value) => (typeof value === 'string' && value.startsWith('quiz') ? t(value) : value);

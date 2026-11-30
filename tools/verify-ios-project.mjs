@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * バズるパズル — iOS project contract check (no Xcode needed).
+ * PENTO CATS — iOS project contract check (no Xcode needed).
  *
  *   node tools/verify-ios-project.mjs
  *
@@ -72,7 +72,7 @@ const plistValue = (key) => {
   return m ? m[1] : null;
 };
 check('Info.plist: development region ja', plistValue('CFBundleDevelopmentRegion') === 'ja', plistValue('CFBundleDevelopmentRegion'));
-check('Info.plist: display name バズるパズル', plistValue('CFBundleDisplayName') === 'バズるパズル', plistValue('CFBundleDisplayName'));
+check('Info.plist: display name PENTO CATS', plistValue('CFBundleDisplayName') === 'PENTO CATS', plistValue('CFBundleDisplayName'));
 check('Info.plist: portrait only', /UIInterfaceOrientationPortrait<\/string>/.test(plist) && !/UIInterfaceOrientationLandscape/.test(plist));
 check('Info.plist: encryption exempt declared', /ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/.test(plist));
 check('Info.plist: full screen', /UIStatusBarHidden<\/key>\s*<true\/>/.test(plist));
@@ -92,7 +92,7 @@ check('SceneDelegate: BuzzBridgeViewController root', /BuzzBridgeViewController\
 let cap = {};
 try { cap = JSON.parse(read('ios/App/App/capacitor.config.json')); } catch { cap = {}; }
 check('Capacitor: appId matches', cap.appId === 'jp.signlink.BuzzPuzzle', cap.appId);
-check('Capacitor: appName バズるパズル', cap.appName === 'バズるパズル', cap.appName);
+check('Capacitor: appName PENTO CATS', cap.appName === 'PENTO CATS', cap.appName);
 check('Capacitor: webDir www', cap.webDir === 'www', cap.webDir);
 check('Capacitor: SPM version 8.6.2', /exact: "8\.6\.2"/.test(read('ios/App/CapApp-SPM/Package.swift')));
 
@@ -208,7 +208,7 @@ try {
   check('www: distributable files build', www.every((p) => exists(p)), www.filter((p) => !exists(p)));
   const index = read('www/index.html');
   check('www: viewport-fit=cover', /viewport-fit=cover/.test(index));
-  check('www: title バズるパズル', /<title>バズるパズル/.test(index));
+  check('www: title PENTO CATS', /<title>PENTO CATS/.test(index));
   const total = www.reduce((n, p) => n + (exists(p) ? statSync(resolve(ROOT, p)).size : 0), 0);
   check('www: checked core payload under 14 MiB', total < 14 * 1024 * 1024, total);
 } catch (error) {

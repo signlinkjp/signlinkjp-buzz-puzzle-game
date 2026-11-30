@@ -1,5 +1,5 @@
 /**
- * バズるパズル / Nekomino: Cat Puzzle — 12 languages.
+ * PENTO CATS — 12 languages.
  * Every language carries every key (tests/i18n.test.js compares the key sets).
  */
 
@@ -10,7 +10,7 @@ export const LANGUAGE_NAMES = ['日本語', 'English', '简体中文', '繁體�
 export const LANGUAGE_TAGS = ['ja-JP', 'en-US', 'zh-Hans', 'zh-Hant', 'ko-KR', 'es-ES', 'pt-BR', 'fr-FR', 'de-DE', 'it-IT', 'th-TH', 'id-ID'];
 
 const ja = {
-  appTitle: 'バズるパズル',
+  appTitle: 'PENTO CATS',
   appSubtitle: 'ねこを組み立てる、世界の猫図鑑',
   start: 'はじめる',
   continueLabel: 'つづきから',
@@ -123,7 +123,7 @@ const ja = {
   all: 'すべて',
   total: '合計',
   privacyTitle: 'プライバシーポリシー',
-  privacyBody: 'バズるパズルは、あなたの個人情報を集めません。ゲームの進行状況・設定・図鑑の記録は、この端末の中だけに保存されます。外部のサーバーへ送信することはありません。購入はAppleのApp Storeを通じて行われ、当アプリがカード情報を受け取ることはありません。アプリを削除すると、端末内の記録も削除されます。お問い合わせ: t.maks.ts@gmail.com',
+  privacyBody: 'PENTO CATSは、あなたの個人情報を集めません。ゲームの進行状況・設定・図鑑の記録は、この端末の中だけに保存されます。外部のサーバーへ送信することはありません。購入はAppleのApp Storeを通じて行われ、当アプリがカード情報を受け取ることはありません。アプリを削除すると、端末内の記録も削除されます。お問い合わせ: t.maks.ts@gmail.com',
   voicePlay: 'なく',
   'trait.stripes.name': 'しましま',
   'trait.spots.name': 'まだら',
@@ -171,7 +171,7 @@ const ja = {
 };
 
 const en = {
-  appTitle: 'Nekomino',
+  appTitle: 'PENTO CATS',
   appSubtitle: 'Build cats. Collect the world.',
   start: 'Start',
   continueLabel: 'Continue',
@@ -284,7 +284,7 @@ const en = {
   all: 'All',
   total: 'Total',
   privacyTitle: 'Privacy Policy',
-  privacyBody: 'Nekomino does not collect your personal information. Your progress, settings and catalogue stay on this device only; nothing is sent to a server. Purchases are handled by Apple\'s App Store and the app never receives your card details. Deleting the app also deletes the records on this device. Contact: t.maks.ts@gmail.com',
+  privacyBody: 'PENTO CATS does not collect your personal information. Your progress, settings and catalogue stay on this device only; nothing is sent to a server. Purchases are handled by Apple\'s App Store and the app never receives your card details. Deleting the app also deletes the records on this device. Contact: t.maks.ts@gmail.com',
   voicePlay: 'Meow',
   'trait.stripes.name': 'Stripes',
   'trait.spots.name': 'Spots',
@@ -332,7 +332,7 @@ const en = {
 };
 
 const zhHans = {
-  appTitle: '猫咪拼图',
+  appTitle: 'PENTO CATS',
   appSubtitle: '拼出猫咪，收集世界猫图鉴',
   start: '开始',
   continueLabel: '继续',
@@ -493,7 +493,7 @@ const zhHans = {
 };
 
 const zhHant = {
-  appTitle: '貓咪拼圖',
+  appTitle: 'PENTO CATS',
   appSubtitle: '拼出貓咪，收集世界貓圖鑑',
   start: '開始',
   continueLabel: '繼續',
@@ -654,7 +654,7 @@ const zhHant = {
 };
 
 const ko = {
-  appTitle: '냥냥 퍼즐',
+  appTitle: 'PENTO CATS',
   appSubtitle: '고양이를 맞추고, 세계 고양이 도감을 모아요',
   start: '시작',
   continueLabel: '이어하기',
@@ -815,7 +815,7 @@ const ko = {
 };
 
 const es = {
-  appTitle: 'Nekomino',
+  appTitle: 'PENTO CATS',
   appSubtitle: 'Construye gatos. Colecciona el mundo.',
   start: 'Empezar',
   continueLabel: 'Continuar',
@@ -928,7 +928,7 @@ const es = {
   all: 'Todos',
   total: 'Total',
   privacyTitle: 'Política de privacidad',
-  privacyBody: 'Nekomino no recoge tus datos personales. El progreso, los ajustes y el catálogo se guardan solo en este dispositivo; nada se envía a un servidor. Las compras las gestiona el App Store de Apple y la app nunca recibe los datos de tu tarjeta. Al borrar la app se borran también los datos del dispositivo. Contacto: t.maks.ts@gmail.com',
+  privacyBody: 'PENTO CATS no recoge tus datos personales. El progreso, los ajustes y el catálogo se guardan solo en este dispositivo; nada se envía a un servidor. Las compras las gestiona el App Store de Apple y la app nunca recibe los datos de tu tarjeta. Al borrar la app se borran también los datos del dispositivo. Contacto: t.maks.ts@gmail.com',
   voicePlay: 'Miau',
   'trait.stripes.name': 'Rayas',
   'trait.spots.name': 'Manchas',
@@ -976,7 +976,7 @@ const es = {
 };
 
 const pt = {
-  appTitle: 'Nekomino',
+  appTitle: 'PENTO CATS',
   appSubtitle: 'Monte gatos. Colecione o mundo.',
   start: 'Começar',
   continueLabel: 'Continuar',
@@ -1089,7 +1089,7 @@ const pt = {
   all: 'Todos',
   total: 'Total',
   privacyTitle: 'Política de privacidade',
-  privacyBody: 'O Nekomino não coleta seus dados pessoais. O progresso, os ajustes e o catálogo ficam apenas neste aparelho; nada é enviado a um servidor. As compras são feitas pela App Store da Apple e o app nunca recebe os dados do seu cartão. Apagar o app também apaga os registros do aparelho. Contato: t.maks.ts@gmail.com',
+  privacyBody: 'O PENTO CATS não coleta seus dados pessoais. O progresso, os ajustes e o catálogo ficam apenas neste aparelho; nada é enviado a um servidor. As compras são feitas pela App Store da Apple e o app nunca recebe os dados do seu cartão. Apagar o app também apaga os registros do aparelho. Contato: t.maks.ts@gmail.com',
   voicePlay: 'Miau',
   'trait.stripes.name': 'Listras',
   'trait.spots.name': 'Manchas',
@@ -1137,7 +1137,7 @@ const pt = {
 };
 
 const fr = {
-  appTitle: 'Nekomino',
+  appTitle: 'PENTO CATS',
   appSubtitle: 'Assemblez des chats. Collectionnez le monde.',
   start: 'Commencer',
   continueLabel: 'Continuer',
@@ -1250,7 +1250,7 @@ const fr = {
   all: 'Tous',
   total: 'Total',
   privacyTitle: 'Politique de confidentialité',
-  privacyBody: 'Nekomino ne collecte pas vos données personnelles. La progression, les réglages et le catalogue restent sur cet appareil ; rien n’est envoyé à un serveur. Les achats passent par l’App Store d’Apple et l’app ne reçoit jamais vos données bancaires. Supprimer l’app supprime aussi les données de l’appareil. Contact : t.maks.ts@gmail.com',
+  privacyBody: 'PENTO CATS ne collecte pas vos données personnelles. La progression, les réglages et le catalogue restent sur cet appareil ; rien n’est envoyé à un serveur. Les achats passent par l’App Store d’Apple et l’app ne reçoit jamais vos données bancaires. Supprimer l’app supprime aussi les données de l’appareil. Contact : t.maks.ts@gmail.com',
   voicePlay: 'Miaou',
   'trait.stripes.name': 'Rayures',
   'trait.spots.name': 'Taches',
@@ -1298,7 +1298,7 @@ const fr = {
 };
 
 const de = {
-  appTitle: 'Nekomino',
+  appTitle: 'PENTO CATS',
   appSubtitle: 'Katzen bauen. Die Welt sammeln.',
   start: 'Starten',
   continueLabel: 'Weiter',
@@ -1411,7 +1411,7 @@ const de = {
   all: 'Alle',
   total: 'Gesamt',
   privacyTitle: 'Datenschutzerklärung',
-  privacyBody: 'Nekomino sammelt keine persönlichen Daten. Fortschritt, Einstellungen und Katalog bleiben nur auf diesem Gerät; nichts wird an einen Server gesendet. Käufe laufen über Apples App Store, die App erhält keine Kartendaten. Beim Löschen der App werden auch die Gerätedaten gelöscht. Kontakt: t.maks.ts@gmail.com',
+  privacyBody: 'PENTO CATS sammelt keine persönlichen Daten. Fortschritt, Einstellungen und Katalog bleiben nur auf diesem Gerät; nichts wird an einen Server gesendet. Käufe laufen über Apples App Store, die App erhält keine Kartendaten. Beim Löschen der App werden auch die Gerätedaten gelöscht. Kontakt: t.maks.ts@gmail.com',
   voicePlay: 'Miau',
   'trait.stripes.name': 'Streifen',
   'trait.spots.name': 'Flecken',
@@ -1459,7 +1459,7 @@ const de = {
 };
 
 const it = {
-  appTitle: 'Nekomino',
+  appTitle: 'PENTO CATS',
   appSubtitle: 'Costruisci gatti. Colleziona il mondo.',
   start: 'Inizia',
   continueLabel: 'Continua',
@@ -1572,7 +1572,7 @@ const it = {
   all: 'Tutti',
   total: 'Totale',
   privacyTitle: 'Informativa sulla privacy',
-  privacyBody: 'Nekomino non raccoglie i tuoi dati personali. Progressi, impostazioni e catalogo restano solo su questo dispositivo; nulla viene inviato a un server. Gli acquisti passano dall’App Store di Apple e l’app non riceve i dati della carta. Eliminando l’app si cancellano anche i dati sul dispositivo. Contatto: t.maks.ts@gmail.com',
+  privacyBody: 'PENTO CATS non raccoglie i tuoi dati personali. Progressi, impostazioni e catalogo restano solo su questo dispositivo; nulla viene inviato a un server. Gli acquisti passano dall’App Store di Apple e l’app non riceve i dati della carta. Eliminando l’app si cancellano anche i dati sul dispositivo. Contatto: t.maks.ts@gmail.com',
   voicePlay: 'Miao',
   'trait.stripes.name': 'Strisce',
   'trait.spots.name': 'Macchie',
@@ -1620,7 +1620,7 @@ const it = {
 };
 
 const th = {
-  appTitle: 'เนโกะมิโนะ',
+  appTitle: 'PENTO CATS',
   appSubtitle: 'ประกอบแมว สะสมแมวจากทั่วโลก',
   start: 'เริ่ม',
   continueLabel: 'เล่นต่อ',
@@ -1733,7 +1733,7 @@ const th = {
   all: 'ทั้งหมด',
   total: 'รวม',
   privacyTitle: 'นโยบายความเป็นส่วนตัว',
-  privacyBody: 'เนโกะมิโนะไม่เก็บข้อมูลส่วนตัวของคุณ ความคืบหน้า การตั้งค่า และสมุดสะสมจะถูกเก็บไว้ในเครื่องนี้เท่านั้น ไม่ส่งไปยังเซิร์ฟเวอร์ การซื้อดำเนินการผ่าน App Store ของ Apple และแอปไม่ได้รับข้อมูลบัตรของคุณ การลบแอปจะลบข้อมูลในเครื่องด้วย ติดต่อ: t.maks.ts@gmail.com',
+  privacyBody: 'PENTO CATSไม่เก็บข้อมูลส่วนตัวของคุณ ความคืบหน้า การตั้งค่า และสมุดสะสมจะถูกเก็บไว้ในเครื่องนี้เท่านั้น ไม่ส่งไปยังเซิร์ฟเวอร์ การซื้อดำเนินการผ่าน App Store ของ Apple และแอปไม่ได้รับข้อมูลบัตรของคุณ การลบแอปจะลบข้อมูลในเครื่องด้วย ติดต่อ: t.maks.ts@gmail.com',
   voicePlay: 'ร้อง',
   'trait.stripes.name': 'ลายทาง',
   'trait.spots.name': 'จุด',
@@ -1781,7 +1781,7 @@ const th = {
 };
 
 const id = {
-  appTitle: 'Nekomino',
+  appTitle: 'PENTO CATS',
   appSubtitle: 'Susun kucing. Koleksi dunia.',
   start: 'Mulai',
   continueLabel: 'Lanjut',
@@ -1894,7 +1894,7 @@ const id = {
   all: 'Semua',
   total: 'Total',
   privacyTitle: 'Kebijakan Privasi',
-  privacyBody: 'Nekomino tidak mengumpulkan data pribadi Anda. Kemajuan, pengaturan, dan katalog hanya tersimpan di perangkat ini; tidak ada yang dikirim ke server. Pembelian ditangani App Store Apple dan aplikasi tidak menerima data kartu Anda. Menghapus aplikasi juga menghapus catatan di perangkat. Kontak: t.maks.ts@gmail.com',
+  privacyBody: 'PENTO CATS tidak mengumpulkan data pribadi Anda. Kemajuan, pengaturan, dan katalog hanya tersimpan di perangkat ini; tidak ada yang dikirim ke server. Pembelian ditangani App Store Apple dan aplikasi tidak menerima data kartu Anda. Menghapus aplikasi juga menghapus catatan di perangkat. Kontak: t.maks.ts@gmail.com',
   voicePlay: 'Meong',
   'trait.stripes.name': 'Belang',
   'trait.spots.name': 'Bintik',

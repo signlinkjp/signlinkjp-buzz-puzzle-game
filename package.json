@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "バズるパズル / Nekomino: Cat Puzzle — pixel cat puzzle with 130-species book, cat park and pentomino (Capacitor 8 iOS / v1.0.0 Build 6)",
+  "description": "PENTO CATS / PENTO CATS — pixel cat puzzle with 130-species book, cat park and pentomino (Capacitor 8 iOS / v1.0.0 Build 6)",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=22.0.0"

@@ -1,11 +1,11 @@
-/** バズるパズル — shipped constants. */
+/** PENTO CATS — shipped constants. */
 export const CONFIG = Object.freeze({
   appId: 'jp.signlink.BuzzPuzzle',
-  appName: 'バズるパズル',
-  appNameEn: 'Nekomino: Cat Puzzle',
+  appName: 'PENTO CATS',
+  appNameEn: 'PENTO CATS',
   bundleId: 'jp.signlink.BuzzPuzzle',
   version: '1.0.0',
-  build: 6,
+  build: 7,
   repo: 'signlinkjp/signlinkjp-buzz-puzzle-game',
   contact: 't.maks.ts@gmail.com',
   iap: {

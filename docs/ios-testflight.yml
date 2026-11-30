@@ -1,6 +1,6 @@
-# バズるパズル iOS TestFlight（Build 1）
+# PENTO CATS iOS TestFlight（Build 1）
 # ============================================================
-# バズるパズル v1.0.0（Build 1）を TestFlight へ配信するワークフロー。
+# PENTO CATS v1.0.0（Build 1）を TestFlight へ配信するワークフロー。
 # リポジトリ: https://github.com/signlinkjp/signlinkjp-buzz-puzzle-game
 #
 # 置き場所:
@@ -11,7 +11,7 @@
 #   1行目は必ず「# 」で始まる YAML コメントのままにしてください。
 #
 # 使い方:
-#   Actions →「バズるパズル iOS TestFlight」→ Run workflow
+#   Actions →「PENTO CATS iOS TestFlight」→ Run workflow
 #     - confirm_bundle_id に `jp.signlink.BuzzPuzzle`
 #     - upload_to_testflight は true（TestFlight へ配信）
 #
@@ -26,7 +26,7 @@
 #   APPSTORE_CONNECT_PRIVATE_KEY    … AuthKey_*.p8 の中身
 # ============================================================
 
-name: バズるパズル iOS TestFlight
+name: PENTO CATS iOS TestFlight
 
 on:
   workflow_dispatch:
@@ -51,7 +51,7 @@ concurrency:
 
 env:
   BUNDLE_ID: jp.signlink.BuzzPuzzle
-  APP_NAME: バズるパズル
+  APP_NAME: PENTO CATS
   PBXPROJ: ios/App/App.xcodeproj/project.pbxproj
 
 jobs:
@@ -159,7 +159,7 @@ jobs:
           test -f www/data/stages.js
           test -f www/data/expanded-stages.js
           test -f www/assets/icon-1024.png
-          grep -q 'バズるパズル' www/index.html
+          grep -q 'PENTO CATS' www/index.html
           grep -q 'safe-area-inset-top' www/styles.css
           echo "web assets OK"
 
@@ -252,7 +252,7 @@ jobs:
           test -f ios/App/App/public/data/stages.js
           test -f ios/App/App/public/data/expanded-stages.js
           test -f ios/App/App/public/assets/icon-1024.png
-          grep -q 'バズるパズル' ios/App/App/public/index.html
+          grep -q 'PENTO CATS' ios/App/App/public/index.html
           echo "Capacitor sync OK"
 
       - name: Archive (Xcode cloud signing)

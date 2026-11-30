@@ -49,7 +49,7 @@ quizTitle|ねこクイズ|Cat quiz|猫咪问答|貓咪問答|고양이 퀴즈|Qu
 quizName|この猫の名前は？|What is this cat called?|这只猫叫什么？|這隻貓叫什麼？|이 고양이의 이름은?|¿Cómo se llama este gato?|Como se chama este gato?|Comment s’appelle ce chat ?|Wie heißt diese Katze?|Come si chiama?|แมวนี้ชื่ออะไร|Siapa nama kucing ini?
 quizOrigin|この猫の原産地は？|Where does this cat come from?|这只猫的原产地？|這隻貓的原產地？|원산지는?|¿De dónde es?|De onde é?|D’où vient-il ?|Woher stammt sie?|Di dove è?|มาจากที่ไหน|Dari mana asalnya?
 quizTrait|この猫の特徴は？|Which trait fits this cat?|这只猫的特征？|這隻貓的特徵？|특징은?|¿Qué rasgo tiene?|Qual traço?|Quel trait ?|Welches Merkmal?|Quale tratto?|ลักษณะเด่น|Ciri mana?
-quizSilhouette|この影の猫は？|Whose silhouette is this?|这是谁的剪影？|這是誰的剪影？|이 실루엣은?|¿De quién es la silueta?|De quem é a silhueta?|À qui cette silhouette ?|Wessen Silhouette?|Di chi è la sagoma?|เงาของใคร|Siluet siapa?
+quizSilhouette|この写真の猫は？|Which cat is in this photo?|照片里是哪只猫？|照片裡是哪隻貓？|이 사진의 고양이는?|¿Qué gato aparece en la foto?|Que gato está na foto?|Quel chat est sur la photo ?|Welche Katze ist auf dem Foto?|Che gatto c’è nella foto?|แมวในภาพคือตัวไหน|Kucing mana di foto ini?
 correctAnswer|正解！|Correct!|正确！|正確！|정답!|¡Correcto!|Certo!|Correct !|Richtig!|Giusto!|ถูกต้อง!|Benar!
 answerIs|正解は「|The answer is “|答案是「|答案是「|정답은 「|La respuesta es «|A resposta é “|La réponse est «|Die Antwort ist „|La risposta è «|คำตอบคือ «|Jawabannya “
 quizProgress|もんだい|Question|题|題|문제|Pregunta|Pergunta|Question|Frage|Domanda|ข้อ|Soal
@@ -234,6 +234,9 @@ decorPlayset|遊具|Play equipment|游乐设施|遊樂設施|놀이기구|Tobog�
 decorBench|ベンチ|Bench|长椅|長椅|벤치|Banco|Banco|Banc|Bank|Panchina|ม้านั่ง|Bangku
 decorPond|池|Pond|池塘|池塘|연못|Estanque|Lago|Bassin|Teich|Laghetto|สระน้ำ|Kolam
 decorHouse|猫小屋|Cat house|猫屋|貓屋|고양이 집|Caseta|Casinha|Maisonnette|Katzenhaus|Casetta|บ้านแมว|Rumah kucing
+share|シェア|Share|分享|分享|공유|Compartir|Compartilhar|Partager|Teilen|Condividi|แชร์|Bagikan
+shareCopied|シェア用の文をコピーしました|Copied the share text|已复制分享文案|已複製分享文案|공유 문구를 복사했어요|Texto copiado|Texto copiado|Texte copié|Text kopiert|Testo copiato|คัดลอกข้อความแล้ว|Teks disalin
+shareFailed|シェアできませんでした|Could not share|无法分享|無法分享|공유할 수 없어요|No se pudo compartir|Não foi possível compartilhar|Partage impossible|Teilen nicht möglich|Condivisione non riuscita|แชร์ไม่ได้|Gagal membagikan
 `.trim();
 
 const EXTRA = {};

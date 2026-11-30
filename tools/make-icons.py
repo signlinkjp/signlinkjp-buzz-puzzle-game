@@ -17,4 +17,8 @@ src.save(ROOT / 'ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.p
 (ROOT / 'assets' / 'icons').mkdir(parents=True, exist_ok=True)
 for size in [20, 29, 40, 58, 60, 76, 80, 87, 120, 152, 167, 180, 1024]:
     src.resize((size, size), Image.LANCZOS).save(ROOT / 'assets' / 'icons' / f'icon-{size}.png', optimize=True)
+# Web / PWA icons (manifest.webmanifest, <header> brand mark)
+(ROOT / 'assets' / 'brand').mkdir(parents=True, exist_ok=True)
+for size in [512, 256]:
+    src.resize((size, size), Image.LANCZOS).save(ROOT / 'assets' / 'brand' / f'icon-{size}.png', optimize=True)
 print('icons regenerated from', src_path)

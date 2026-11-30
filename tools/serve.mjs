@@ -23,4 +23,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404); res.end('not found');
   }
-}).listen(PORT, () => console.log(`バズるパズル → http://localhost:${PORT}/`));
+}).listen(PORT, () => console.log(`PENTO CATS → http://localhost:${PORT}/`));

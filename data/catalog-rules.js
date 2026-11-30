@@ -1,5 +1,5 @@
 /**
- * バズるパズル v1.1 catalogue rules (hand-written, never generated).
+ * PENTO CATS v1.1 catalogue rules (hand-written, never generated).
  *
  * The generated stage files keep every board ever cut.  This module decides
  * what the shipped catalogue contains:

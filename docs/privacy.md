@@ -1,8 +1,8 @@
-# バズるパズル / Nekomino: Cat Puzzle — プライバシーポリシー
+# PENTO CATS / PENTO CATS — プライバシーポリシー
 
 最終更新日: 2026年11月28日
 
-バズるパズル（英語名: Nekomino: Cat Puzzle、以下「本アプリ」）は、トモアキ（以下「開発者」）が提供するパズルゲームです。本アプリは、利用者の個人情報を収集しません。
+PENTO CATS（英語名: PENTO CATS、以下「本アプリ」）は、トモアキ（以下「開発者」）が提供するパズルゲームです。本アプリは、利用者の個人情報を収集しません。
 
 ## 1. 収集しない情報
 本アプリは、氏名・住所・電話番号・メールアドレス・位置情報・連絡先・写真・カメラ・マイクなどの個人情報を収集しません。アカウント登録も不要です。
@@ -37,7 +37,7 @@
 
 Last updated: 28 November 2026
 
-Nekomino: Cat Puzzle ("the app") is a puzzle game by Tomoaki ("the developer"). The app does not collect personal information.
+PENTO CATS ("the app") is a puzzle game by Tomoaki ("the developer"). The app does not collect personal information.
 
 - **No personal data.** No name, address, phone number, email, location, contacts, photos, camera or microphone data is collected. No account is required.
 - **On-device only.** Progress, scores, catalogue entries, settings (language, text size, music, sound, vibration) and purchase state are stored only in the app's local storage on your device. Nothing is sent to a server.
