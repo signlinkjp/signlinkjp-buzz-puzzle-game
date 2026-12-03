@@ -3,6 +3,7 @@ import { STAGES, ALL_STAGES, POSES } from '../../data/stages.js';
 import { BREEDS } from '../../data/breeds.js';
 import { SPECIES, LOOKS, REGIONS } from '../../data/species.js';
 import { CONFIG } from '../config.js';
+import { isIntermediateSpecies } from '../../data/catalog-rules.js';
 
 export { STAGES, ALL_STAGES, POSES, BREEDS, SPECIES, LOOKS, REGIONS };
 
@@ -12,6 +13,12 @@ export const BIG_STAGES = CAT_STAGES.filter((s) => s.big);
 export const PENT_STAGES = STAGES.filter((s) => s.challenge && /×/.test(s.challenge));
 export const CAT_BOARDS = STAGES.filter((s) => s.catBoard);
 export const BOARD_STAGES = [...PENT_STAGES, ...CAT_BOARDS];
+
+/** PENTO tiers (1.0.1): Beginner is the 20 free cats; clearing every Beginner board
+    opens Intermediate — the next 20 cats — without a purchase. The rest of the book,
+    every big cat and the pure boards stay PRO. */
+export const BEGINNER_STAGES = CAT_STAGES.filter((s) => !s.pro);
+export const INTERMEDIATE_STAGES = CAT_STAGES.filter((s) => s.pro && isIntermediateSpecies(s.species));
 export const byId = new Map(STAGES.map((s) => [s.id, s]));
 export const breedOf = new Map(BREEDS.map((b) => [b.species, b]));
 export const speciesOf = new Map(SPECIES.map((s) => [s.id, s]));
@@ -56,9 +63,34 @@ export function isPro(stage) {
   return Boolean(stage.pro);
 }
 
+/** 'beginner' | 'intermediate' | 'pro' — what the stage's own tier is. */
+export function stageTier(stage) {
+  if (!stage) return 'pro';
+  if (!stage.pro) return 'beginner';
+  return stage.species && !stage.challenge && !stage.catBoard && isIntermediateSpecies(stage.species) ? 'intermediate' : 'pro';
+}
+
+/** Every Beginner board of the free 20 cats. */
+export function beginnerCleared(save) {
+  const clears = save?.clears || {};
+  return BEGINNER_STAGES.length > 0 && BEGINNER_STAGES.every((s) => Boolean(clears[s.id]));
+}
+
+export function beginnerProgress(save) {
+  const clears = save?.clears || {};
+  return BEGINNER_STAGES.filter((s) => clears[s.id]).length;
+}
+
+/** Intermediate opens for free once every Beginner board is cleared. */
+export function intermediateOpen(save) {
+  return beginnerCleared(save);
+}
+
 export function stageOpen(stage, save) {
   if (!stage) return false;
-  return stage.pro ? Boolean(save.pro) : true;
+  if (!stage.pro) return true;
+  if (save?.pro) return true;
+  return stageTier(stage) === 'intermediate' && intermediateOpen(save);
 }
 
 export function isCleared(save, id) {

@@ -31,7 +31,24 @@ export const FREE_SPECIES = Object.freeze([
   'american_shorthair',
 ]);
 
+/**
+ * 21番〜40番 (american_wirehair 〜 devon_rex). They stay PRO in the price
+ * list, but clearing every Beginner board opens them to a free player.
+ */
+export const INTERMEDIATE_SPECIES = Object.freeze([
+  'american_wirehair', 'arabian_mau', 'asian', 'australian_mist', 'balinese',
+  'bengal', 'birman', 'bombay', 'brazilian_shorthair', 'british_longhair',
+  'british_shorthair', 'burmese', 'burmilla', 'california_spangled', 'chartreux',
+  'chausie', 'colorpoint_shorthair', 'cornish_rex', 'cymric', 'devon_rex',
+]);
+
 const FREE = new Set(FREE_SPECIES);
+const INTERMEDIATE = new Set(INTERMEDIATE_SPECIES);
+
+/** True for the middle band of cats (free once Beginner is cleared). */
+export function isIntermediateSpecies(species) {
+  return INTERMEDIATE.has(species);
+}
 
 /** Poses a species ships, whether or not the pool has them. */
 export function posesFor(species) {

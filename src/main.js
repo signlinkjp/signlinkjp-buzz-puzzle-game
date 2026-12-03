@@ -15,7 +15,11 @@ import { drawSprite, drawBoardSprite, drawBoard, drawTrayPiece, drawPiece, cellI
 
 const { STAGES, BREEDS, SPECIES, POSES, CAT_STAGES, HOUSE_STAGES, BIG_STAGES, PENT_STAGES,
   CAT_BOARDS, BOARD_STAGES, LEVELS, breedOf, speciesOf, stageOpen, levelOf, levelName,
+  stageTier, beginnerCleared, beginnerProgress, intermediateOpen, BEGINNER_STAGES, INTERMEDIATE_STAGES,
   parkName, parkFavorites, parkDecorations, noHintStages, QUIZ_TIERS } = Progress;
+
+/** Badge for a stage or a cat that is not open yet: Intermediate or PRO. */
+const lockedLabel = (st) => (stageTier(st) === 'intermediate' ? t('intermediate') : 'PRO');
 
 const $ = (sel) => document.querySelector(sel);
 const app = $('#app');
@@ -172,6 +176,7 @@ function show(next, arg = null, options = null) {
     daily: renderDaily,
     quiz: renderQuiz,
     settings: renderSettings,
+    intermediate: renderIntermediate,
     pro: renderPro,
     rules: renderRules,
     privacy: renderPrivacy,
@@ -286,6 +291,9 @@ function breedProgress(species) {
 function renderPlay(arg) {
   header(t('playTitle'), 'home');
   app.append(el('p', { class: 'muted note' }, t('chooseCat')));
+  app.append(el('p', { class: 'muted note', id: 'tier-note' }, intermediateOpen(save)
+    ? `${t('intermediateOpen')} · ${INTERMEDIATE_STAGES.length}/${INTERMEDIATE_STAGES.length}`
+    : `${t('intermediateHint')} · ${beginnerProgress(save)}/${BEGINNER_STAGES.length}`));
   const kind = arg?.kind === 'big' ? 'big' : 'house';
   const row = el('div', { class: 'filters-row' });
   for (const [id, label] of [['house', L('家猫', 'House cats')], ['big', L('大型ネコ科', 'Big cats')]]) {
@@ -301,9 +309,10 @@ function renderPlay(arg) {
     const prog = breedProgress(breed.species);
     const locked = !Progress.breedStages(breed.species).some(st => stageOpen(st, save));
     const card = el('button', { type: 'button', class: `card${locked ? ' locked' : ''}` });
+    const lockedTierStage = Progress.breedStages(breed.species)[0];
     const canvas = el('canvas', { 'aria-hidden': 'true' });
     card.append(canvas, el('strong', {}, breedName(breed)), el('small', {}, `${flagBadge(breed)} ${breed.country[lang() === 0 ? 0 : 1]} · ${prog.done}/${prog.total}`));
-    if (locked) card.append(el('span', { class: 'badge' }, 'PRO'));
+    if (locked) card.append(el('span', { class: 'badge' }, lockedLabel(lockedTierStage)));
     if (prog.done === prog.total && prog.total) card.append(el('span', { class: 'check' }, '✓'));
     card.addEventListener('click', () => { Audio.ui(); show('play-cat', breed.species); });
     grid.append(card);
@@ -349,7 +358,7 @@ function renderPlayCat(species) {
     left.append(el('strong', {}, poseName(st.pose)));
     left.append(el('small', {}, ` · ${levelName(st)} · ${st.solution.length} ${t('piecesCount')} · ${st.w}×${st.h}`));
     btn.append(left);
-    btn.append(el('span', { class: 'muted' }, cleared ? `✓ ${t('clearedMark')}` : locked ? 'PRO' : '›'));
+    btn.append(el('span', { class: 'muted' }, cleared ? `✓ ${t('clearedMark')}` : locked ? lockedLabel(st) : '›'));
     btn.addEventListener('click', () => {
       Audio.ui();
       if (locked) return show('pro', { from: 'play', species, pose: st.pose });
@@ -1219,9 +1228,10 @@ function renderBookCat(species) {
     // cleared puzzle, only a PRO-only cat points at the Premium purchase.
     const breed = breedOf.get(sp.id);
     if (breed && !breed.free) {
-      sheet.append(el('p', {}, t('proUnlockNote')));
-      const go = el('button', { type: 'button', class: 'btn primary', style: 'width:100%;margin-top:10px' }, t('seePro'));
-      go.addEventListener('click', () => show('pro', { from: 'book', species: sp.id }));
+      const intermediateCat = stageTier(Progress.breedStages(sp.id)[0]) === 'intermediate';
+      sheet.append(el('p', {}, intermediateCat && !intermediateOpen(save) ? t('intermediateLockedNote') : t('proUnlockNote')));
+      const go = el('button', { type: 'button', class: 'btn primary', style: 'width:100%;margin-top:10px' }, intermediateCat && !intermediateOpen(save) ? t('seeIntermediate') : t('seePro'));
+      go.addEventListener('click', () => show(intermediateCat && !intermediateOpen(save) ? 'intermediate' : 'pro', { from: 'book', species: sp.id }));
       sheet.append(go);
     } else {
       sheet.append(el('p', {}, t('freeUnlockNote')));
@@ -2105,6 +2115,22 @@ function renderTransfer(parent) {
   parent.append(panel);
 }
 
+/* -------------------------------------------------------- intermediate */
+function renderIntermediate(arg) {
+  header(t('intermediate'), 'play');
+  const sheet = el('div', { class: 'sheet' });
+  sheet.append(el('h2', {}, t('intermediate')), el('p', {}, t('tierIntermediateLine')));
+  const bar = el('div', { class: 'progress' }, el('i', { style: `width:${BEGINNER_STAGES.length ? Math.round((beginnerProgress(save) * 100) / BEGINNER_STAGES.length) : 0}%` }));
+  sheet.append(bar, el('p', { class: 'muted' }, `${t('beginner')} · ${beginnerProgress(save)} / ${BEGINNER_STAGES.length} · ${t('intermediateHint')}`));
+  const go = el('button', { type: 'button', class: 'btn coral', style: 'width:100%;margin-top:12px' }, t('playBeginner'));
+  go.addEventListener('click', () => { Audio.ui(); show('play', { kind: 'house', index: 0 }); });
+  sheet.append(go);
+  const buy = el('button', { type: 'button', class: 'btn primary', style: 'width:100%;margin-top:8px' }, t('seePro'));
+  buy.addEventListener('click', () => { Audio.ui(); show('pro', arg?.from || 'play'); });
+  sheet.append(buy);
+  app.append(sheet);
+}
+
 /* ----------------------------------------------------------------- pro */
 function renderPro(arg) {
   header(t('pro'), arg?.from || 'home');
@@ -2147,6 +2173,13 @@ function renderPro(arg) {
     });
     card.append(restore);
   }
+  const tiers = el('div', { class: 'benefits', id: 'tier-summary' });
+  for (const line of [
+    `${t('beginner')} · ${t('tierBeginnerLine')}`,
+    `${t('intermediate')} · ${t('tierIntermediateLine')}${intermediateOpen(save) ? ' ✓' : ''}`,
+    `${t('pro')} · ${t('tierProLine')}`,
+  ]) tiers.append(el('p', { style: 'margin:6px 0;font-weight:800' }, line));
+  card.append(tiers);
   const note = el('p', { class: 'fineprint', style: 'margin-top:10px' }, t('freeTierCats'));
   card.append(note);
   app.append(card);

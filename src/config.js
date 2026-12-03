@@ -4,13 +4,13 @@ export const CONFIG = Object.freeze({
   appName: 'PENTO CATS',
   appNameEn: 'PENTO CATS',
   bundleId: 'jp.signlink.BuzzPuzzle',
-  version: '1.0.0',
-  build: 9,
+  version: '1.0.1',
+  build: 10,
   repo: 'signlinkjp/signlinkjp-buzz-puzzle-game',
   contact: 't.maks.ts@gmail.com',
   iap: {
     pro: 'jp.signlink.BuzzPuzzle.pro',
-    price: '¥300',
+    price: '¥200',
     kind: 'non-consumable',
   },
   /* The web preview may unlock PRO locally so the review screens can be
