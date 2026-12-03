@@ -117,7 +117,7 @@ jobs:
             console.log('data OK: 665 stages, 130 cats, 12 languages');
           "
           grep -q "pro: 'jp.signlink.BuzzPuzzle.pro'" src/config.js
-          grep -q "price: '¥300'" src/config.js
+          grep -q "price: '¥200'" src/config.js
           grep -q "signlinkjp/signlinkjp-buzz-puzzle-game" src/config.js
           ! grep -rqE "proMockNote|テスト購入|test purchase" src/
           ! grep -q "signlink.jp@gmail.com" src/locales.js
