@@ -62,7 +62,7 @@ const configBuild = Number((read('src/config.js').match(/^\s*build:\s*(\d+),/m) 
 check(`pbxproj: build number ${configBuild} in both configurations (src/config.js)`,
   Number.isInteger(configBuild) && buildNumbers.length === 2 && new Set(buildNumbers).size === 1 && buildNumbers[0] === configBuild,
   { configBuild, buildNumbers });
-check('pbxproj: marketing version 1.0.0', marketing.length === 2 && marketing.every((v) => v === '1.0.0'), marketing);
+check('pbxproj: marketing version 1.0.1', marketing.length === 2 && marketing.every((v) => v === '1.0.1'), marketing);
 check('pbxproj: AppIcon is compiled', /ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;/.test(pbx));
 
 /* ---------- Info.plist ---------- */
@@ -113,7 +113,7 @@ check('icon: all iOS sizes generated', iconSizes.length >= 11, iconSizes);
 const config = read('src/config.js');
 check('config: bundle id', /bundleId: 'jp\.signlink\.BuzzPuzzle'/.test(config));
 check('config: PRO product id', /pro: 'jp\.signlink\.BuzzPuzzle\.pro'/.test(config));
-check('config: price ¥300', /price: '¥300'/.test(config));
+check('config: price ¥200', /price: '¥200'/.test(config));
 check('config: repo reference', config.includes('signlinkjp/signlinkjp-buzz-puzzle-game'));
 check('brand: home and opening use the app icon', read('index.html').includes('assets/brand/icon-256.png'));
 check('config: no test-purchase note in production source', !/proMockNote|テスト購入|test purchase/i.test(read('src/main.js') + read('src/platform/iap.js') + read('src/config.js')));
